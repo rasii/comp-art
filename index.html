@@ -30,6 +30,9 @@
     <p id="stepHint">reference → painting → compare</p>
   </div>
   <div class="header-btns">
+  <button class="icon-btn" id="helpBtn" title="Help" aria-label="Help">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.8"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></svg>
+  </button>
   <button class="icon-btn" id="menuBtn" title="More" aria-label="More">
     <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
   </button>
@@ -107,6 +110,7 @@
       <div class="empty" id="emptyStageText">
         <strong>Start with your reference</strong>
         Load the photo you're painting from. You'll line your canvas photo up to it next.
+        <button class="link-btn" id="emptyHelpBtn">New here? See how it works</button>
       </div>
     </div>
 
@@ -477,6 +481,202 @@
     <div class="row stretch">
       <button class="btn" id="stageTimeCancel">Cancel</button>
       <button class="btn primary" id="stageTimeOk">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- help: an overview first, then a section per part of the app (opened to the tab you're on) -->
+<div class="modal help-modal" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+  <div class="modal-box help-box">
+    <div class="help-head">
+      <p class="mix-title" id="helpTitle">How Comp-Art works</p>
+      <button class="icon-btn" id="helpClose" title="Close" aria-label="Close help">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="help-body" id="helpBody">
+
+      <p class="help-lead">Comp-Art checks your painting against the photo you're painting from. Photograph your canvas, line it up with the reference, and see where the shapes, values and colours differ.</p>
+
+      <ol class="help-steps">
+        <li><b>Add your reference.</b> The photo you're painting from.</li>
+        <li><b>Photograph your painting.</b> Then drag the four points onto the canvas corners and tap <i>Align &amp; continue</i>.</li>
+        <li><b>Compare.</b> Hold the painting to see the reference under it, and read the colour at that spot.</li>
+        <li><b>Repeat as you paint.</b> Each new photo is kept in <i>Progress</i>, so you can watch the painting develop.</li>
+      </ol>
+
+      <div class="help-basics">
+        <p><b>Around the screen</b></p>
+        <ul>
+          <li><b>Project name</b> (top left): your paintings. Tap it to switch, start a new one, rename or archive.</li>
+          <li><b>Tabs</b>: <i>Compare</i>, <i>Block-in</i> and <i>Progress</i>. They light up once there's something to show.</li>
+          <li><b>The line beside the name</b> tells you what to do next on each tab.</li>
+          <li><b>On the picture</b>: the eye button opens the View options; the corner button goes full screen.</li>
+          <li><b>⋯</b> (top right): Projects, Palettes and Sync.</li>
+          <li><b>Gestures</b>: pinch to zoom in and move around; double-tap to zoom back out.</li>
+        </ul>
+      </div>
+
+      <p class="help-more">More detail</p>
+
+      <details data-help="align">
+        <summary>Lining up your painting</summary>
+        <p>After you photograph your painting, Comp-Art looks for the canvas and puts a point on each corner. Check them: drag any point that's off. While you drag, a magnifier shows the spot so you can place it exactly. Double-tap to zoom in on the painting.</p>
+        <ul>
+          <li><b>Photo opacity</b> fades your photo so you can see the reference behind it.</li>
+          <li><b>Find edges</b> looks for the canvas edges again. <b>Reset</b> puts the points back. <b>Retake photo</b> starts over.</li>
+          <li><b>Align &amp; continue</b> straightens the photo to match the reference and opens Compare.</li>
+          <li>For the second and later photos, the points start where they were last time, so if your setup hasn't moved you can usually go straight on.</li>
+        </ul>
+        <p>On Compare, <b>Adjust alignment</b> brings the points back for the current photo, and <b>New photo</b> adds the next one.</p>
+      </details>
+
+      <details data-help="compare">
+        <summary>Compare</summary>
+        <p><b>Overlay</b> puts your painting exactly over the reference.</p>
+        <ul>
+          <li><b>Touch and hold</b> the painting to hide it and see the reference underneath. Let go to see your painting again. While you hold, the colour card shows the reference's colour and the painting's colour at that spot.</li>
+          <li><b>Painting opacity</b> fades your painting over the reference, to check drawing and edges.</li>
+          <li><b>Adjust position</b>: if the two are slightly off, switch it on and drag the painting into place. <i>Reset position</i> undoes it.</li>
+        </ul>
+        <p><b>Side by side</b> shows the reference and your painting next to each other, zoomed together. Touch either one to read the colour at the same spot in both.</p>
+      </details>
+
+      <details data-help="colour">
+        <summary>Reading colours</summary>
+        <p>The colour card shows two swatches, the reference and your painting, each with a Munsell notation such as <code>5YR 6.2/4</code>:</p>
+        <ul>
+          <li><b>Hue</b> (5YR): which colour family. R red, YR yellow-red, Y yellow, GY, G, BG, B, PB, P and RP.</li>
+          <li><b>Value</b> (6.2): how light, from 0 (black) to 10 (white).</li>
+          <li><b>Chroma</b> (4): how intense. 0 is grey; higher is more saturated.</li>
+        </ul>
+        <p>Underneath, it says in plain words how your painting differs. For example, "Painting is 1 value darker and slightly cooler." "Close match" means you've got it.</p>
+        <p><b>Mix</b> suggests how to mix the reference colour from the paints on your palette, with the predicted result beside it.</p>
+      </details>
+
+      <details data-help="view">
+        <summary>View options: black &amp; white, values, squint, where it's off</summary>
+        <p>The eye button on the picture changes how you look at it. What's on shows as a label on the picture; tap ✕ on the label to go back to normal.</p>
+        <ul>
+          <li><b>Black &amp; white</b>: values only, without colour.</li>
+          <li><b>Values</b>: simplified into 3 or 5 value steps, to check your big value pattern.</li>
+          <li><b>Squint</b>: blurs away detail, like squinting at the easel. <i>Amount</i> sets how much.</li>
+          <li><b>Where it's off</b> (Compare and Side by side): shows your painting in grey, marked where it differs from the reference.
+            <ul>
+              <li><i>Value</i>: near black where your painting is too dark, white where it's too light.</li>
+              <li><i>Colour</i>: magenta where the hue or intensity is off, whatever the value.</li>
+              <li><i>Warmth</i>: blue where your painting is cooler, yellow where it's warmer.</li>
+              <li><i>Sensitivity</i>: slide right to show smaller differences, left to show only the big ones.</li>
+            </ul>
+          </li>
+          <li><b>Mirror</b> flips the picture left to right. A fresh view shows drawing errors you've stopped seeing.</li>
+        </ul>
+        <p>Full screen (the corner button) shows only the picture, keeping the colour card and opacity on screen.</p>
+      </details>
+
+      <details data-help="blocks">
+        <summary>Block-in</summary>
+        <p>Block-in repaints your reference with a few mixtures: the big shapes to block in first.</p>
+        <ul>
+          <li><b>Detail</b>: all the way left is flat masses. Moving right turns it into brush strokes, from big to small. There's more detail where the photo is sharp.</li>
+          <li><b>Colours</b>: how many mixtures to use (6 to 40). The palette appears below.</li>
+          <li><b>Tap a shape or a swatch</b> to read its paint colour and the photo's actual colour at that spot, each with <i>Mix</i>. Double-tap to clear it.</li>
+          <li><b>Show block-in</b> switches between the block-in and the photo.</li>
+          <li><b>More options</b>:
+            <ul>
+              <li><i>Intensity</i> makes the colours stronger. Photos often look duller than life.</li>
+              <li><i>Block-in opacity</i> lets the photo show through.</li>
+              <li><i>Show intensity on the reference</i> uses the stronger colours on every tab.</li>
+            </ul>
+          </li>
+        </ul>
+      </details>
+
+      <details data-help="example">
+        <summary>Example painting</summary>
+        <p>If you have a finished version of the painting, for example your teacher's, add it at the bottom of the Block-in tab with <b>Add…</b>. It isn't aligned; it's simply fitted to the reference.</p>
+        <p>A <b>Reference / Example</b> switch then appears at the top left of the picture on Compare, Side by side and Block-in. It chooses what your painting is compared with, and what Block-in breaks down. <b>Remove</b> takes the example away again.</p>
+      </details>
+
+      <details data-help="progress">
+        <summary>Progress and painting time</summary>
+        <p>Every photo you align is kept as a stage.</p>
+        <ul>
+          <li><b>Slide</b> or tap <b>Play</b> to watch the painting develop. Tap a thumbnail to jump to it.</li>
+          <li><b>Compare</b> (or double-tap the picture or its thumbnail) looks at that stage against the reference. Tap ✕ on its label to go back to your latest photo.</li>
+          <li><b>Delete</b> removes the stage you're on.</li>
+          <li><b>Even out lighting</b> evens out brightness differences between photos.</li>
+        </ul>
+        <p><b>Painting time</b> is worked out from the time between your photos. A gap of more than 3 hours counts as time away. To make it more accurate:</p>
+        <ul>
+          <li>Tap <b>Start painting</b> when you sit down, so the time before your first photo counts. A timer shows how long it's been.</li>
+          <li>When you add a photo, you can say how long you'd painted before it.</li>
+          <li>Tap the time shown for a stage to change it by hand.</li>
+        </ul>
+        <p><b>Share &amp; export</b> saves the current stage, with the reference beside it and a title if you like. It also makes a timelapse video or a contact sheet of every stage, or saves all the images.</p>
+      </details>
+
+      <details data-help="projects">
+        <summary>Projects and archives</summary>
+        <p>Each painting is a project, with its own reference, photos and progress. Tap the project name at the top left to open the list.</p>
+        <ul>
+          <li><b>New project</b> starts a fresh painting.</li>
+          <li><b>Rename</b> and <b>Delete</b> do what they say.</li>
+          <li><b>Archive</b> saves the whole project as one .zip file: the reference, the photos, every stage and the painting times. You can then remove it from the app to make room.</li>
+          <li><b>Open archive…</b> brings an archived project back.</li>
+        </ul>
+      </details>
+
+      <details data-help="palettes">
+        <summary>Palettes and paints</summary>
+        <p>Mix recipes use your own paints. Open <b>⋯ › Palettes</b>:</p>
+        <ul>
+          <li>The <b>Default</b> palette is always there. <b>New palette</b> makes your own.</li>
+          <li><b>Add a paint</b> by the pigment codes on the tube (for example <code>PB29</code> for ultramarine). This tells Comp-Art how the paint mixes.</li>
+          <li>Optionally set the <b>tube colour</b>, picked from a photo of a swatch, and the <b>tinting strength</b>.</li>
+          <li><b>Export</b> and <b>Import</b> save your palettes to a file and bring them back, on this or another device.</li>
+        </ul>
+        <p>Palettes are shared by all your projects. In the Mix window, <i>From</i> chooses which palette to mix from.</p>
+      </details>
+
+      <details data-help="sync">
+        <summary>Sync between devices</summary>
+        <p>Sync keeps your projects and palettes the same on your iPad, phone and computer (up to 10 projects). Open <b>⋯ › Sync</b>:</p>
+        <ul>
+          <li><b>First device</b>: choose <i>New account</i>. Enter your name and the invite code from whoever runs the sync server (ask the person who gave you the app).</li>
+          <li><b>Other devices</b>: choose <i>I have a sync code</i> and enter the code shown on your first device.</li>
+          <li>Keep your sync code private: anyone with it can open your projects. <i>Change…</i> makes a new one, and the old one stops working.</li>
+        </ul>
+        <p>Everything still works offline. Changes sync when you're back online.</p>
+      </details>
+
+      <details data-help="install">
+        <summary>Installing, offline and updates</summary>
+        <ul>
+          <li><b>iPad / iPhone</b>: open the app in Safari, tap the Share button, then <b>Add to Home Screen</b>. It opens like an app, full screen.</li>
+          <li><b>Computer</b>: any modern browser. Bookmark it.</li>
+          <li>Once opened, it works without internet, in the studio too.</li>
+          <li>Updates download by themselves and take over the next time you leave the app and come back. The version number is at the bottom of the ⋯ menu.</li>
+        </ul>
+      </details>
+
+      <details data-help="tips">
+        <summary>Tips for good photos</summary>
+        <ul>
+          <li>Light the painting evenly and avoid glare. Tilt the canvas or the light if wet paint shines.</li>
+          <li>Get all four corners of the canvas in the photo, with a little space around them.</li>
+          <li>Shoot as straight on as you can. Alignment fixes a little angle, but not a lot.</li>
+          <li>Use the same spot and light each time, for a smoother timelapse. <i>Even out lighting</i> helps when you can't.</li>
+          <li>Colours from a photo are never exact. Use the readings as a guide, together with your eye.</li>
+        </ul>
+      </details>
+
+      <details data-help="privacy">
+        <summary>Where your photos are kept</summary>
+        <p>Everything stays on this device unless you turn on Sync. Then your projects are also kept on the sync server, so your other devices can get them. Deleting the app, or clearing Safari's website data, removes what's on the device. Archive projects you want to keep.</p>
+      </details>
+
+      <p class="help-foot">Comp-Art <span id="helpVersion"></span></p>
     </div>
   </div>
 </div>

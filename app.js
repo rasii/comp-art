@@ -3069,6 +3069,7 @@
   confirmModal.addEventListener("click", function(e){ if(e.target === confirmModal) closeConfirm(); });
   document.addEventListener("keydown", function(e){
     if(e.key !== "Escape") return;
+    if(helpModal.classList.contains("show")){ closeHelp(); return; }
     if(!viewMenu.hidden){ closeViewMenu(); return; }
     if(state.full && !document.querySelector(".modal.show")){ state.full = false; render(); return; }
     if(confirmModal.classList.contains("show")) closeConfirm();
@@ -3612,6 +3613,24 @@
       toast(e && e.message === "not an archive" ? "That file isn't a Comp-Art archive." : "The archive couldn't be opened.");
     });
   });
+
+  // ---- help: the overview, with the section for the tab you're on opened ----
+  var helpModal = $("helpModal"), helpBody = $("helpBody");
+  var HELP_FOR = { align: "align", compare: "compare", side: "compare", blocks: "blocks", progress: "progress" };
+  function openHelp(){
+    var topic = state.ref ? HELP_FOR[state.mode] : null;
+    Array.prototype.forEach.call(helpBody.querySelectorAll("details"), function(d){ d.open = d.dataset.help === topic; });
+    $("helpVersion").textContent = self.APP_VERSION || "";
+    helpModal.classList.add("show");
+    var d = topic && helpBody.querySelector('details[data-help="' + topic + '"]');
+    helpBody.scrollTop = 0;
+    if(d) helpBody.scrollTop = d.offsetTop - 8;
+  }
+  function closeHelp(){ helpModal.classList.remove("show"); }
+  $("helpBtn").addEventListener("click", openHelp);
+  $("emptyHelpBtn").addEventListener("click", openHelp);
+  $("helpClose").addEventListener("click", closeHelp);
+  helpModal.addEventListener("click", function(e){ if(e.target === helpModal) closeHelp(); });
 
   // ---- the ⋯ menu ----
   function closeMenu(){ menuModal.classList.remove("show"); }
