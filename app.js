@@ -33,6 +33,8 @@
     // (where the painting is off from the reference), and its options;
     // mirror flips the picture left to right. Kept across tabs, in memory.
     look: "normal", valueSteps: 3, offBy: "value", mirror: false, squint: 100,   // squint: % of the strongest
+    offSens: 50,
+    example: null, useExample: false,   // the example painting (fitted to the reference's size), and whether it's used                  // where it's off: 50 as made, 0 a quarter as sensitive, 100 four times
     opacity: 100,    // painting opacity on the compare view
     peeking: false,  // finger held on the compare image: painting hidden
     reading: null,   // last colour reading {u, v, pointerType, r, p}
@@ -65,7 +67,7 @@
   var emptyStage = $("emptyStage"), setupPanel = $("setupPanel");
   var refRow = $("refRow"), curRow = $("curRow"), changeRefRow = $("changeRefRow");
   var addRefBtn = $("addRefBtn"), addCurBtn = $("addCurBtn"), changeRefBtn = $("changeRefBtn");
-  var refInput = $("refInput"), curInput = $("curInput");
+  var refInput = $("refInput"), curInput = $("curInput"), exampleInput = $("exampleInput");
 
   var alignStageWrap = $("alignStageWrap");
   var pinStage = $("pinStage"), pinView = $("pinView"), pinInner = $("pinInner"), pinRefImg = $("pinRefImg"), pinImg = $("pinImg");
@@ -222,7 +224,7 @@
   function persistMeta(){
     if(!PStore) return;
     Projects.touch(Projects.activeId());
-    PStore.set("meta", { v: 2, corners: state.corners, lastCorners: state.lastCorners, offU: state.offU, offV: state.offV, shapes: state.shapes, blocks: state.blocks, photoKey: state.photoKey, aligned: !!state.aligned, fromStage: !!state.fromStage, cmpView: state.cmpView, progEven: progEven, progRef: progRef, progSpeed: progSpeedIdx, progHeader: progHeader, progStarts: progStarts, progDur: progDur }).catch(storeFail);
+    PStore.set("meta", { v: 2, corners: state.corners, lastCorners: state.lastCorners, offU: state.offU, offV: state.offV, shapes: state.shapes, blocks: state.blocks, photoKey: state.photoKey, aligned: !!state.aligned, fromStage: !!state.fromStage, cmpView: state.cmpView, progEven: progEven, progRef: progRef, progSpeed: progSpeedIdx, progHeader: progHeader, progStarts: progStarts, progDur: progDur, useExample: !!state.useExample }).catch(storeFail);
     var a = alignRecord(), sa = JSON.stringify(a);
     if(alignLoaded !== null && sa !== alignLoaded){ alignLoaded = sa; PStore.set("align", a).catch(storeFail); }
   }
@@ -293,7 +295,7 @@
       if(m === "compare" || m === "side") requestRefIntensity(0);   // (made once, shared by every tab)
       var look = lookNow(), lr = null, lc = null;
       if(m === "compare" || m === "side"){
-        if(look === "values"){ lr = valuesImage(state.ref); lc = valuesImage(state.aligned); }
+        if(look === "values"){ lr = valuesImage(target()); lc = valuesImage(state.aligned); }
         else if(look === "off" && !posDrag) lc = offImage();
         else if(look === "off") lc = compareCur._im === state.aligned ? null : compareCur._im;   // the last map, while dragging
       }
@@ -358,7 +360,7 @@
   function saveSession(){
     if(!openId || !sessionReady) return;
     var v = JSON.stringify({ project: openId, mode: state.mode, full: !!state.full, look: state.look, mirror: state.mirror,
-                             squint: state.squint, valueSteps: state.valueSteps, offBy: state.offBy });
+                             squint: state.squint, valueSteps: state.valueSteps, offBy: state.offBy, offSens: state.offSens });
     if(v === sessionSaved) return;
     sessionSaved = v;
     try{ sessionStorage.setItem(SESSION_KEY, v); }catch(e){}
@@ -370,8 +372,9 @@
     if(ALL_LOOKS.indexOf(v.look) >= 0){ state.look = v.look; state.grayscale = v.look === "gray"; }
     state.mirror = !!v.mirror;
     if(typeof v.squint === "number") state.squint = clamp(Math.round(v.squint), 0, 100);
+    if(typeof v.offSens === "number") state.offSens = clamp(Math.round(v.offSens), 0, 100);
     if(v.valueSteps === 3 || v.valueSteps === 5) state.valueSteps = v.valueSteps;
-    if(v.offBy === "value" || v.offBy === "colour") state.offBy = v.offBy;
+    if(v.offBy === "value" || v.offBy === "colour" || v.offBy === "warmth") state.offBy = v.offBy;
     var m = v.mode, ok = (m === "compare" || m === "side") ? !!state.aligned : m === "blocks" ? !!state.ref : m === "progress" ? Progress.count() > 0 : false;
     if(ok){ state.mode = m; if(m === "compare" || m === "side") state.cmpView = m; }
     if(ok && v.full && FULL_PICTURE[m]) state.full = true;
@@ -424,7 +427,8 @@
       placeMarker(sideCurMarker, sideCurFrame, sideCurView, rd, pCss);
     }
     ccRefMun.textContent = rd.r.notation;
-    ccRefName.textContent = rd.intensity ? "Reference ×" + rd.intensity : "Reference";
+    var refName = exampleOn() ? "Example" : "Reference";
+    ccRefName.textContent = rd.intensity ? refName + " ×" + rd.intensity : refName;
     ccRefSw.style.background = rd.r.css;
     if(rd.p){
       ccPaintMun.textContent = rd.p.notation;
@@ -509,11 +513,12 @@
   var viewBtn = $("viewBtn"), viewChip = $("viewChip"), viewChipOpen = $("viewChipOpen"), viewChipText = $("viewChipText");
   var viewLegend = $("viewLegend"), viewChipX = $("viewChipX"), viewMenu = $("viewMenu"), viewLooks = $("viewLooks");
   var valuesRow = $("valuesRow"), valuesSeg = $("valuesSeg"), offRow = $("offRow"), offSeg = $("offSeg"), mirrorSwitch = $("mirrorSwitch");
-  var squintRow = $("squintRow"), squintSlider = $("squintSlider");
+  var squintRow = $("squintRow"), squintSlider = $("squintSlider"), offSensRow = $("offSensRow"), offSensSlider = $("offSensSlider");
   var ALL_LOOKS = ["normal", "gray", "values", "squint", "off"];
   var LOOKS = { compare: ALL_LOOKS, side: ALL_LOOKS, blocks: ["normal", "gray", "squint"], progress: ["normal", "gray", "squint"] };
   var LOOK_NAMES = { gray: "Black & white", values: "Values", squint: "Squint", off: "Where it's off" };
-  var OFF_DARK = [40, 120, 255], OFF_LIGHT = [255, 170, 0], OFF_COLOUR = [235, 40, 120];
+  var OFF_DARK = [16, 16, 22], OFF_LIGHT = [255, 255, 255], OFF_COLOUR = [235, 40, 120];
+  var OFF_COOL = [40, 120, 255], OFF_WARM = [255, 190, 0];
   function looksHere(){ return LOOKS[state.mode] || []; }
   function lookNow(){ return looksHere().indexOf(state.look) >= 0 ? state.look : "normal"; }
   function mirrorNow(){ return state.mirror && looksHere().length > 0; }
@@ -527,15 +532,18 @@
     var pic = LOOKS[m] && FULL_PICTURE[m] ? $(FULL_PICTURE[m]) : null;
     var fit = pic && (pic.classList.contains("fit") ? pic : pic.closest(".fit"));
     viewBtn.hidden = !fit;
-    if(!fit){ closeViewMenu(); viewChip.hidden = true; stageChip.hidden = true; return; }
+    if(!fit){ closeViewMenu(); viewChip.hidden = true; stageChip.hidden = true; srcSwitch.hidden = true; return; }
     [viewBtn, viewChip, viewMenu].forEach(function(el){ if(el.parentElement !== fit) fit.appendChild(el); });
+    renderSrcSwitch(m, fit);
     var look = lookNow(), here = looksHere(), mir = mirrorNow();
-    var text = look === "normal" ? "" : LOOK_NAMES[look] + (look === "values" ? " · " + state.valueSteps : look === "squint" && state.squint < 100 ? " · " + state.squint + "%" : "");
+    var text = look === "normal" ? "" : LOOK_NAMES[look] + (look === "values" ? " · " + state.valueSteps : look === "squint" && state.squint < 100 ? " · " + state.squint + "%"
+      : look === "off" && state.offSens !== 50 ? (state.offSens > 50 ? " · more sensitive" : " · less sensitive") : "");
     if(mir) text = text ? text + " · mirrored" : "Mirrored";
     viewChip.hidden = !text;
     viewChipText.textContent = text;
     function key(c, label){ return "<i style=\"background:rgb(" + c.join(",") + ")\"></i>" + label; }
-    viewLegend.innerHTML = look !== "off" ? "" : state.offBy === "value" ? key(OFF_DARK, "darker") + " " + key(OFF_LIGHT, "lighter") : key(OFF_COLOUR, "colour off");
+    viewLegend.innerHTML = look !== "off" ? "" : state.offBy === "value" ? key(OFF_DARK, "darker") + " " + key(OFF_LIGHT, "lighter")
+      : state.offBy === "warmth" ? key(OFF_COOL, "cooler") + " " + key(OFF_WARM, "warmer") : key(OFF_COLOUR, "colour off");
     viewBtn.classList.toggle("on", !!text);
     Array.prototype.forEach.call(viewLooks.children, function(b){
       b.hidden = here.indexOf(b.dataset.look) < 0;
@@ -544,6 +552,8 @@
     valuesRow.hidden = look !== "values";
     offRow.hidden = look !== "off";
     squintRow.hidden = look !== "squint";
+    offSensRow.hidden = look !== "off";
+    if(offSensSlider.value != state.offSens) offSensSlider.value = state.offSens;
     if(squintSlider.value != state.squint) squintSlider.value = state.squint;
     Array.prototype.forEach.call(valuesSeg.children, function(b){ b.classList.toggle("on", Number(b.dataset.steps) === state.valueSteps); });
     Array.prototype.forEach.call(offSeg.children, function(b){ b.classList.toggle("on", b.dataset.by === state.offBy); });
@@ -569,6 +579,108 @@
   offSeg.addEventListener("click", function(e){ var b = e.target.closest("button[data-by]"); if(b){ state.offBy = b.dataset.by; render(); } });
   mirrorSwitch.addEventListener("click", function(){ state.mirror = !state.mirror; render(); });
   squintSlider.addEventListener("input", function(){ state.squint = Number(squintSlider.value); render(); });
+  offSensSlider.addEventListener("input", function(){ state.offSens = Number(offSensSlider.value); render(); });
+  // ---- the example painting (a finished version, e.g. a mentor's) ----
+  // Added on Block-in, used as it is (no aligning): fitted to the
+  // reference's size, trimmed evenly if its shape differs. The switch on the
+  // picture (Compare, Side by side, Block-in) picks which one the painting
+  // is compared with, read against and blocked in from; Align and Progress
+  // always use the reference. Stored as "example" (synced, archived); the
+  // choice is the project's (meta.useExample).
+  var srcSwitch = $("srcSwitch"), exampleAddBtn = $("exampleAddBtn"), exampleRemoveBtn = $("exampleRemoveBtn");
+  var exampleNote = $("exampleNote"), sideRefLabel = $("sideRefLabel"), photoName = $("photoName");
+  function exampleOn(){ return !!(state.useExample && state.example && state.ref); }
+  // the picture the painting is compared with: the reference or the example
+  function target(){ return exampleOn() ? state.example : state.ref; }
+  // blob → { im: fitted to ref's size, trimmed: whether edges were cut }
+  function fitExample(blob, ref){
+    return decodeToCanvas(blob, Math.round(Math.max(ref.w, ref.h)*1.25)).then(function(src){
+      var c = document.createElement("canvas"); c.width = ref.w; c.height = ref.h;
+      var ctx = c.getContext("2d"), sAr = src.w/src.h, tAr = ref.w/ref.h, sx = 0, sy = 0, sw = src.w, sh = src.h;
+      var trimmed = Math.abs(sAr/tAr - 1) > 0.03;
+      if(trimmed){
+        if(sAr > tAr){ sw = src.h*tAr; sx = (src.w - sw)/2; }
+        else { sh = src.w/tAr; sy = (src.h - sh)/2; }
+      }
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(src.canvas, sx, sy, sw, sh, 0, 0, ref.w, ref.h);
+      src.canvas.width = 0; src.canvas.height = 0;
+      return { im: { canvas: c, w: ref.w, h: ref.h }, trimmed: trimmed };
+    });
+  }
+  // the other picture is in use: Block-in is worked out again from it; the
+  // zoom, the tapped spot and the colour reading stay where they were
+  function sourceChanged(at){
+    at = at || { z: shapesZoom.z, pu: shapesZoom.pu, pv: shapesZoom.pv, pt: state.shapesPoint };
+    newShapesSource();
+    shapesZoom.z = at.z; shapesZoom.pu = at.pu; shapesZoom.pv = at.pv;
+    state.shapesPoint = at.pt;
+    refreshReading();
+  }
+  // the colour reading at its spot, read again (another picture, or a new painting photo)
+  function refreshReading(){
+    var rd = state.reading;
+    if(!rd || !state.ref || !state.aligned) return;
+    var r = (rd.patch - 1)/2, refLin = samplePatch(target(), rd.u, rd.v, r);
+    if(refIntensityOn()){
+      var bo = Shapes.boostChroma(refLin.r, refLin.g, refLin.b, state.shapes.chroma/100);
+      refLin = { r: bo[0], g: bo[1], b: bo[2] };
+    }
+    var off = shownOff(), cur = samplePatch(state.aligned, rd.u - off.u, rd.v - off.v, r);
+    state.reading = Object.assign({}, rd, { r: readColour(refLin), p: cur ? readColour(cur) : null,
+      intensity: refIntensityOn() ? (state.shapes.chroma/100).toFixed(2).replace(/0$/, "") : null });
+  }
+  function setUseExample(on){
+    on = !!on && !!state.example;
+    if(on === !!state.useExample) return;
+    state.useExample = on;
+    sourceChanged();
+    persistMeta();
+    render();
+  }
+  function renderSrcSwitch(m, fit){
+    var here = !!state.example && (m === "compare" || m === "side" || m === "blocks");
+    srcSwitch.hidden = !here;
+    if(here && srcSwitch.parentElement !== fit) fit.appendChild(srcSwitch);
+    var on = exampleOn() ? "example" : "ref";
+    Array.prototype.forEach.call(srcSwitch.children, function(b){ b.classList.toggle("on", b.dataset.src === on); });
+    sideRefLabel.textContent = exampleOn() ? "Example" : "Reference";
+    exampleAddBtn.textContent = state.example ? "Replace…" : "Add…";
+    exampleRemoveBtn.hidden = !state.example;
+    exampleNote.textContent = state.example ? "" : "· a finished version to compare with";
+  }
+  srcSwitch.addEventListener("click", function(e){
+    var b = e.target.closest("button[data-src]");
+    if(b) setUseExample(b.dataset.src === "example");
+  });
+  exampleAddBtn.addEventListener("click", function(){ if(state.ref) exampleInput.click(); });
+  exampleInput.addEventListener("change", function(){
+    var f = exampleInput.files && exampleInput.files[0], ps = PStore, ref = state.ref;
+    exampleInput.value = "";
+    if(!f || !ref) return;
+    fitExample(f, ref).then(function(r){
+      if(PStore !== ps || state.ref !== ref) return;
+      dropImage(state.example);
+      state.example = r.im;
+      state.useExample = true;
+      sourceChanged();
+      persistBlob("example", f);
+      persistMeta();
+      render();
+      toast(r.trimmed ? "Example added. It's a different shape from the reference, so its edges were trimmed to match." : "Example added. Switch with Ref / Example on the picture.");
+    }).catch(function(){ toast("That photo couldn't be opened. Try another one."); });
+  });
+  exampleRemoveBtn.addEventListener("click", function(){
+    askConfirm("Remove the example painting from this project?", "Remove", function(){
+      var was = exampleOn();
+      dropImage(state.example); state.example = null; state.useExample = false;
+      if(was) sourceChanged();
+      PStore.remove("example").catch(function(){});
+      persistMeta();
+      render();
+    });
+  });
+
   // ---- an older stage in Compare (Progress › Compare, or a double-tap) ----
   // The stage's own picture (aligned when it was taken) stands in for the
   // painting, for a look: the latest photo, its alignment and position wait
@@ -653,7 +765,7 @@
   // band's middle grey
   function valuesImage(im){
     var n = state.valueSteps;
-    return cachedLook(im === state.ref ? "valuesRef" : "valuesCur", lookId(im) + ":" + n, function(){
+    return cachedLook(im === state.aligned ? "valuesCur" : "valuesRef", lookId(im) + ":" + n, function(){
       var z = sizeFor(im, LOOK_DIM), c = stepResize(im.canvas, im.w, im.h, z.w, z.h);
       var ctx = c.getContext("2d"), img = ctx.getImageData(0, 0, z.w, z.h), d = img.data, L = lin8(), V = valueLut(), grey = [];
       for(var k = 0; k < n; k++) grey.push(toSrgb(Munsell.yFromValue((k + 0.5)*10/n)/100));
@@ -667,9 +779,10 @@
     });
   }
   // Where it's off: the painting in soft greys, tinted where it differs
-  // from the reference under it (by value: blue darker, amber lighter; by
-  // colour: magenta, for hue and intensity whatever the value). In the
-  // painting's own coordinates, so it moves with the position offset.
+  // from the reference under it (by value: near black darker, white
+  // lighter; by colour: magenta, for hue and intensity whatever the value;
+  // by warmth: blue cooler, yellow-orange warmer). In the painting's own
+  // coordinates, so it moves with the position offset.
   // How far apart two colours are in hue and intensity alone: the painting's
   // colour is first brought to the reference's lightness (so being lighter
   // or darker, which Value shows, doesn't count), then compared with the
@@ -681,16 +794,30 @@
     var dH2 = Math.max(0, (pa - r.a)*(pa - r.a) + (pb - r.b)*(pb - r.b) - dC*dC);
     return Math.hypot(dC/(1 + 0.045*cr), Math.sqrt(dH2)/(1 + 0.015*cr));
   }
+  // How much warmer the painting is than the reference (negative: cooler),
+  // along the line from blue to orange-yellow (Lab hue about 70°, between
+  // ultramarine and yellow ochre / cadmium orange). Lightness is taken out
+  // first, as for colourOff; a shift in a strong colour counts a little
+  // less than the same shift in a greyish one.
+  var WARM_A = Math.cos(70*Math.PI/180), WARM_B = Math.sin(70*Math.PI/180);
+  function warmthOff(p, r){
+    var k = Math.max(r.L, 10)/Math.max(p.L, 10);
+    var dw = (p.a*k - r.a)*WARM_A + (p.b*k - r.b)*WARM_B;
+    return dw/(1 + 0.02*Math.hypot(r.a, r.b));
+  }
   function offImage(){
-    var ref = state.ref, cur = state.aligned, by = state.offBy;
-    var off = shownOff(), key = lookId(ref) + ":" + lookId(cur) + ":" + by + ":" + off.u.toFixed(4) + ":" + off.v.toFixed(4);
+    var ref = target(), cur = state.aligned, by = state.offBy;
+    var off = shownOff(), key = lookId(ref) + ":" + lookId(cur) + ":" + by + ":" + state.offSens + ":" + off.u.toFixed(4) + ":" + off.v.toFixed(4);
+    var f = Math.pow(4, (state.offSens - 50)/50);   // sensitivity: each difference counts this many times
     return cachedLook("off", key, function(){
-      var base = cachedLook("offBase", lookId(cur), function(){
+      // the greys: narrower for value, so both near black and white show on them
+      var lo = by === "value" ? 100 : 90, span = by === "value" ? 0.32 : 0.55;
+      var base = cachedLook("offBase", lookId(cur) + ":" + lo, function(){
         var z = sizeFor(cur, LOOK_DIM), c = stepResize(cur.canvas, cur.w, cur.h, z.w, z.h);
         var ctx = c.getContext("2d"), img = ctx.getImageData(0, 0, z.w, z.h), d = img.data, L = lin8();
         for(var i = 0; i < d.length; i += 4){
           var g = 0.2126*L[d[i]] + 0.7152*L[d[i+1]] + 0.0722*L[d[i+2]];
-          d[i] = d[i+1] = d[i+2] = Math.round(90 + 0.55*toSrgb(g));
+          d[i] = d[i+1] = d[i+2] = Math.round(lo + span*toSrgb(g));
         }
         ctx.putImageData(img, 0, 0);
         return asImage(c);
@@ -706,8 +833,9 @@
         if(rx < 0 || ry < 0 || rx >= sw || ry >= sh) continue;
         var i = (y*sw + x)*4, j = (ry*sw + rx)*4, a, col;
         var p = Munsell.labOf(L[cd[i]], L[cd[i+1]], L[cd[i+2]]), r = Munsell.labOf(L[rd[j]], L[rd[j+1]], L[rd[j+2]]);
-        if(by === "value"){ var dV = p.value - r.value; a = clamp((Math.abs(dV) - 0.4)/1.6, 0, 1); col = dV < 0 ? OFF_DARK : OFF_LIGHT; }
-        else { a = clamp((colourOff(p, r) - 2.5)/9.5, 0, 1); col = OFF_COLOUR; }
+        if(by === "value"){ var dV = p.value - r.value; a = clamp((f*Math.abs(dV) - 0.4)/1.6, 0, 1); col = dV < 0 ? OFF_DARK : OFF_LIGHT; }
+        else if(by === "warmth"){ var dW = warmthOff(p, r); a = clamp((f*Math.abs(dW) - 3)/22, 0, 1); col = dW < 0 ? OFF_COOL : OFF_WARM; }
+        else { a = clamp((f*colourOff(p, r) - 2.5)/9.5, 0, 1); col = OFF_COLOUR; }
         hd[i] = col[0]; hd[i+1] = col[1]; hd[i+2] = col[2]; hd[i+3] = Math.round(a*180);
       }
       hx.putImageData(hi, 0, 0);
@@ -938,6 +1066,17 @@
       persistMeta();
       // the project's picture in the list, until it has progress photos
       thumbOf(f).then(function(t){ PStore.set("thumb", t); }).catch(function(){});
+      // the example painting, fitted again to the new reference's shape
+      if(state.example){
+        var ps = PStore;
+        dropImage(state.example); state.example = null;
+        PStore.get("example").then(function(b){ return b && fitExample(b, im); }).then(function(r){
+          if(!r || PStore !== ps || state.ref !== im) return;
+          state.example = r.im;
+          if(state.useExample) sourceChanged();
+          render();
+        }).catch(function(){});
+      }
   }
 
   addCurBtn.addEventListener("click", function(){ curInput.click(); });
@@ -1454,7 +1593,7 @@
     if(mirrorNow()) u = 1 - u;
     if(u < 0 || u >= 1 || v < 0 || v >= 1) return;
     var shown = vr.width*c.w, rr = patchFor(state.ref, shown), ra = patchFor(state.aligned, shown);
-    var refLin = samplePatch(state.ref, u, v, rr);
+    var refLin = samplePatch(target(), u, v, rr);
     if(refIntensityOn()){
       var bo = Shapes.boostChroma(refLin.r, refLin.g, refLin.b, state.shapes.chroma/100);
       refLin = { r: bo[0], g: bo[1], b: bo[2] };
@@ -1569,7 +1708,7 @@
     function ask(withPixels){
       var msg = { kind: "enhance", slot: "view", token: token, factor: factor }, transfer = [];
       if(withPixels){
-        var px = scaledPixels(state.ref, ENHANCE_DIM);
+        var px = scaledPixels(target(), ENHANCE_DIM);
         msg.pixels = { buf: px.data.buffer, w: px.w, h: px.h };
         transfer = [px.data.buffer];
       }
@@ -1580,7 +1719,7 @@
       });
     }
     function runHere(){
-      var px = scaledPixels(state.ref, ENHANCE_DIM), out = Shapes.enhance(px.data, px.w, px.h, factor);
+      var px = scaledPixels(target(), ENHANCE_DIM), out = Shapes.enhance(px.data, px.w, px.h, factor);
       return { buf: out.buffer, w: px.w, h: px.h };
     }
     ask(workerPhotoToken !== token)
@@ -1626,7 +1765,7 @@
     function ask(withPixels){
       var msg = { kind: "enhance", slot: "full", token: token, factor: factor }, transfer = [];
       if(withPixels){
-        var px = scaledPixels(state.ref, WORK_DIM);
+        var px = scaledPixels(target(), WORK_DIM);
         msg.pixels = { buf: px.data.buffer, w: px.w, h: px.h };
         transfer = [px.data.buffer];
       }
@@ -1637,7 +1776,7 @@
       });
     }
     function runHere(){
-      var px = scaledPixels(state.ref, WORK_DIM), out = Shapes.enhance(px.data, px.w, px.h, factor);
+      var px = scaledPixels(target(), WORK_DIM), out = Shapes.enhance(px.data, px.w, px.h, factor);
       return { buf: out.buffer, w: px.w, h: px.h };
     }
     return (refInt.promise = ask(refInt.workerToken !== token)
@@ -1670,6 +1809,7 @@
   // the reference to put in saved images and the video: boosted when the
   // switch says so, else the original
   function refForSaving(){
+    if(exampleOn()) return Promise.resolve(state.ref.canvas);    // Progress keeps to the reference
     return ensureRefIntensity().then(function(url){
       if(!url) return state.ref.canvas;
       return new Promise(function(resolve){
@@ -1680,13 +1820,13 @@
       });
     });
   }
-  function refNote(){ return refIntensityOn() ? "The reference at intensity ×" + (state.shapes.chroma/100).toFixed(2).replace(/0$/, "") + ", as shown." : ""; }
+  function refNote(){ return refIntensityOn() && !exampleOn() ? "The reference at intensity ×" + (state.shapes.chroma/100).toFixed(2).replace(/0$/, "") + ", as shown." : ""; }
   // the reference as Compare and Side by side show it
   function showRef(img){
     if(refIntensityOn() && refInt.url){
       if(img._im !== refInt.url){ img._im = refInt.url; img.src = refInt.url; }
     } else {
-      setSrc(img, state.ref);
+      setSrc(img, target());
     }
   }
 
@@ -1740,7 +1880,7 @@
     function ask(withPixels){
       var msg = { token: want.token, values: want.values, colours: want.colours, detail: want.detail }, transfer = [];
       if(withPixels){
-        var px = scaledPixels(state.ref, SHAPES_DIM);
+        var px = scaledPixels(target(), SHAPES_DIM);
         msg.pixels = { buf: px.data.buffer, w: px.w, h: px.h };
         transfer = [px.data.buffer];
       }
@@ -1755,7 +1895,7 @@
     }
     function runHere(){
       if(mainAnalyzerToken !== want.token){
-        var px = scaledPixels(state.ref, SHAPES_DIM);
+        var px = scaledPixels(target(), SHAPES_DIM);
         mainAnalyzer = new Shapes.Analyzer(px.data, px.w, px.h);
         mainAnalyzerToken = want.token;
       }
@@ -1805,7 +1945,7 @@
   // The photo's own colour at a tapped spot, as shown: enhanced when the
   // intensity is applied to the photo, grey in values mode.
   function photoLin(pt){
-    var s = samplePatch(state.ref, pt.u, pt.v, pt.r);
+    var s = samplePatch(target(), pt.u, pt.v, pt.r);
     if(state.grayscale) return greyOf(s.r, s.g, s.b);
     if(enhanceOn()) return Shapes.boostChroma(s.r, s.g, s.b, state.shapes.chroma/100);
     return [s.r, s.g, s.b];
@@ -1904,7 +2044,8 @@
   }
 
   function renderShapes(){
-    setSrc(shapesRef, state.ref);
+    setSrc(shapesRef, target());
+    photoName.textContent = exampleOn() ? "Example" : "Photo";
     shapesRef.classList.toggle("gray", state.grayscale);
     if(coloursSlider.value != state.blocks.colours) coloursSlider.value = state.blocks.colours;
     if(detailSlider.value != state.blocks.detail) detailSlider.value = state.blocks.detail;
@@ -3032,6 +3173,7 @@
     progUrls = {}; progThumbs = {}; progIndex = -1; progStripKey = null; progGains = null; progShownKey = null;
     progFilesReady = false; fullCache = null;
     if(!keepRef){ dropImage(state.ref); state.ref = null; newShapesSource(); }
+    dropImage(state.example); state.example = null;
     dropImage(state.photo); dropImage(state.aligned);
     state.photo = null; state.aligned = null; state.photoKey = null;
     state.corners = null; state.cornerSure = null; state.lastCorners = null;
@@ -3057,8 +3199,10 @@
   // screen, zoom and position, stage and colour reading come back. When the
   // reference itself didn't change it stays, so Block-in isn't worked out again.
   var holdRender = false;
-  function reloadOpenProject(refChanged){
-    var id = openId, ps = PStore, keepRef = !refChanged && !!state.ref;
+  function reloadOpenProject(keys){
+    keys = keys || {};
+    var id = openId, ps = PStore, keepRef = !keys.ref && !!state.ref, wasExample = exampleOn();
+    var shapesAt = { z: shapesZoom.z, pu: shapesZoom.pu, pv: shapesZoom.pv, pt: state.shapesPoint };
     var was = { mode: state.mode, full: state.full, reading: state.reading, photoKey: state.photoKey,
                 progId: (Progress.items()[progIndex] || {}).id, stage: stageView,
                 zooms: [pinZoom, compareZoom, sideZoom].map(function(z){ return { z: z.z, pu: z.pu, pv: z.pv }; }) };
@@ -3069,6 +3213,7 @@
     return loadProject(id, keepRef).then(function(){
       if(PStore !== ps) return;
       var m = was.mode, items = Progress.items(), ids = items.map(function(it){ return it.id; });
+      if(state.useExample && !state.example) state.useExample = false;
       if(m === "blocks" && state.ref) state.mode = "blocks";
       else if(m === "progress" && items.length) state.mode = "progress";
       else if((m === "compare" || m === "side") && state.aligned) state.mode = m;
@@ -3084,12 +3229,10 @@
           if(i === 0 && state.photoKey !== was.photoKey) return;     // another photo on Align
           z.z = was.zooms[i].z; z.pu = was.zooms[i].pu; z.pv = was.zooms[i].pv;
         });
-        // the colour reading, with the painting read again at the same spot
-        var rd = was.reading;
-        if(rd && state.aligned && (state.mode === "compare" || state.mode === "side")){
-          var off = shownOff(), cur = samplePatch(state.aligned, rd.u - off.u, rd.v - off.v, (rd.patch - 1)/2);
-          state.reading = Object.assign({}, rd, { p: cur ? readColour(cur) : null });
-        }
+        // Block-in from the other picture now (the switch, or the example, changed elsewhere)
+        if(exampleOn() !== wasExample || (keys.example && (wasExample || exampleOn()))) sourceChanged(shapesAt);
+        // the colour reading, read again at the same spot
+        if(was.reading && (state.mode === "compare" || state.mode === "side")){ state.reading = was.reading; refreshReading(); }
       }
     }).catch(function(){}).then(function(){
       clearTimeout(safety);
@@ -3108,7 +3251,7 @@
     undoPhoto = null; forgetLooks();
     var ps = PStore;
     return Progress.init(ps).then(function(){
-      return Promise.all([ps.get("meta"), ps.get("ref"), ps.get("photo"), ps.get("aligned"), ps.get("align")]);
+      return Promise.all([ps.get("meta"), ps.get("ref"), ps.get("photo"), ps.get("aligned"), ps.get("align"), ps.get("example")]);
     }).then(function(res){
       if(PStore !== ps) return;                         // another project was opened meanwhile
       var meta = res[0] || {}, refBlob = res[1], photoBlob = res[2], alignedBlob = res[3], align = res[4];
@@ -3121,7 +3264,7 @@
       // a project without a reference yet keeps its own settings if it has
       // any, else the current ones (a new project carries them over)
       if(!refBlob){ if(res[0]) applyMeta(meta); return; }
-      return loadProjectData(ps, meta, refBlob, photoBlob, alignedBlob, keepRef && state.ref);
+      return loadProjectData(ps, meta, refBlob, photoBlob, alignedBlob, keepRef && state.ref, res[5]);
     }).catch(function(){}).then(function(){
       if(PStore !== ps) return;
       alignLoaded = JSON.stringify(alignRecord());     // from here on, a change to the alignment is saved
@@ -3152,6 +3295,7 @@
       progEven = !!meta.progEven;
       progRef = !!meta.progRef;
       progHeader = !!meta.progHeader;
+      state.useExample = !!meta.useExample;
       progStarts = Array.isArray(meta.progStarts) ? meta.progStarts.filter(function(t){ return typeof t === "number" && isFinite(t); }) : [];
       progDur = {};
       if(meta.progDur && typeof meta.progDur === "object") Object.keys(meta.progDur).forEach(function(id){
@@ -3176,7 +3320,7 @@
   }
 
   // (loadProject, continued)
-  function loadProjectData(ps, meta, refBlob, photoBlob, alignedBlob, keptRef){
+  function loadProjectData(ps, meta, refBlob, photoBlob, alignedBlob, keptRef, exampleBlob){
       applyMeta(meta);
       return (keptRef ? Promise.resolve(keptRef) : decodeToCanvas(refBlob, WORK_DIM)).then(function(ref){
         if(PStore !== ps) return;
@@ -3184,6 +3328,9 @@
         var jobs = [];
         var corners = validCorners(meta.corners) ? meta.corners : null, wasAligned = !!(meta.aligned || alignedBlob);
         var confirmed = meta.lastCorners && validCorners(meta.lastCorners.pts) ? meta.lastCorners : null;
+        if(exampleBlob) jobs.push(fitExample(exampleBlob, ref).then(function(r){
+          if(PStore === ps){ dropImage(state.example); state.example = r.im; }
+        }).catch(function(){}));
         if(photoBlob) jobs.push(decodeToCanvas(photoBlob, SRC_MAX).then(function(im){
           if(PStore !== ps) return;
           setPhoto(im, corners);
@@ -3342,8 +3489,8 @@
   // anything set by hand), the reference and painting photos as they were
   // taken, and every stage (stages/01.jpg …) with its thumbnail. Opening
   // one makes a new project (a new id: sync keeps deleted ids deleted).
-  var ARCHIVE_FORMAT = 1, ARCHIVE_FILES = ["ref", "photo", "aligned", "thumb"];
-  var ARCHIVE_NAMES = { ref: "reference", photo: "painting", aligned: "aligned", thumb: "thumb" };
+  var ARCHIVE_FORMAT = 1, ARCHIVE_FILES = ["ref", "photo", "aligned", "thumb", "example"];
+  var ARCHIVE_NAMES = { ref: "reference", photo: "painting", aligned: "aligned", thumb: "thumb", example: "example" };
   var archiveModal = $("archiveModal"), archiveTitle = $("archiveTitle"), archiveStatus = $("archiveStatus");
   var archiveSave = $("archiveSave"), archiveRemove = $("archiveRemove"), archiveDone = $("archiveDone");
   var projOpenBtn = $("projOpenBtn"), archiveInput = $("archiveInput");
@@ -3479,7 +3626,7 @@
   var SU = SyncUI({
     $: $, toast: toast, askConfirm: askConfirm, fmtDay: fmtDay, show: show, state: state, render: render,
     openProject: openProject, newProject: newProject, renderProjects: renderProjects, projThumbUrls: projThumbUrls, projModal: projModal,
-    openId: function(){ return openId; }, forgetStageCaches: forgetStageCaches, reloadOpenProject: reloadOpenProject,
+    openId: function(){ return openId; }, forgetStageCaches: forgetStageCaches, reloadOpenProject: function(keys){ reloadOpenProject(keys); },
     fillPaletteSelect: PU.fillPaletteSelect, renderPalList: PU.renderPalList, palModal: PU.palModal, palListView: PU.palListView,
     menuSync: menuSync, confirmModal: confirmModal, exportModal: exportModal, mixModal: mixModal, videoModal: videoModal
   });

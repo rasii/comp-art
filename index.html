@@ -130,6 +130,7 @@
 
     <input type="file" id="refInput" accept="image/*">
     <input type="file" id="curInput" accept="image/*">
+    <input type="file" id="exampleInput" accept="image/*">
 
   </section>
 
@@ -203,7 +204,7 @@
     <div class="fit side-fit" id="sideFit">
       <div class="split" id="sideSplit">
         <div class="pane">
-          <p class="pane-label">Reference</p>
+          <p class="pane-label" id="sideRefLabel">Reference</p>
           <div class="frame fill side-frame" id="sideRefFrame"><div class="zoom-view" id="sideRefView"><img id="sideRef" alt="Reference photo"></div><div class="pick-marker" id="sideRefMarker" hidden><span class="pm-dot"></span><span class="pm-stem"></span><span class="pm-ring"></span></div></div>
         </div>
         <div class="pane">
@@ -291,8 +292,18 @@
           </div>
           <div class="shape-readout" id="photoReadout" hidden>
             <span class="sr-swatch" id="photoSwatch"></span>
-            <span class="sr-text"><span class="sr-name">Photo</span> <span id="photoText"></span></span>
+            <span class="sr-text"><span class="sr-name" id="photoName">Photo</span> <span id="photoText"></span></span>
             <button class="mix-btn" id="photoMixBtn" title="Recipe for the photo's colour at this spot from your paints">Mix</button>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+        <!-- an example painting (a finished version, e.g. a mentor's): compared with and blocked in instead of the reference -->
+        <div class="ctrl-row example-row">
+          <div class="ctrl-label">Example painting <span class="shapes-count" id="exampleNote">· a finished version to compare with</span></div>
+          <div class="row">
+            <button class="btn small" id="exampleAddBtn">Add…</button>
+            <button class="btn ghost small" id="exampleRemoveBtn" hidden>Remove</button>
           </div>
         </div>
       </div>
@@ -354,6 +365,10 @@
   <button class="view-chip-open" id="viewChipOpen" title="View options"><span id="viewChipText"></span><span class="view-legend" id="viewLegend"></span></button>
   <button class="view-chip-x" id="viewChipX" title="Back to normal" aria-label="Back to normal">✕</button>
 </div>
+<!-- which picture the painting is compared with, and Block-in shows: the reference or the example painting -->
+<div class="src-switch" id="srcSwitch" hidden>
+  <button data-src="ref">Ref<span class="src-long">erence</span></button><button data-src="example">Example</button>
+</div>
 <!-- an older stage in Compare (from Progress): which, and back to the latest -->
 <div class="view-chip stage-chip" id="stageChip" hidden>
   <span class="stage-chip-text" id="stageChipText"></span>
@@ -378,7 +393,11 @@
   </div>
   <div class="ctrl-row" id="offRow" hidden>
     <div class="ctrl-label">Off by</div>
-    <div class="seg" id="offSeg"><button data-by="value">Value</button><button data-by="colour">Colour</button></div>
+    <div class="seg" id="offSeg"><button data-by="value">Value</button><button data-by="colour">Colour</button><button data-by="warmth">Warmth</button></div>
+  </div>
+  <div class="ctrl-row opacity-row" id="offSensRow" hidden>
+    <div class="ctrl-label">Sensitivity</div>
+    <input type="range" id="offSensSlider" min="0" max="100" step="1" value="50" aria-label="How small a difference shows">
   </div>
   <div class="ctrl-row">
     <div class="ctrl-label">Mirror</div>

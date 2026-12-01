@@ -27,7 +27,7 @@ window.Sync = (function(){
 
   // the sync server's address (the Worker's workers.dev address)
   var DEFAULT_URL = "https://comp-art-sync.rstigall-4f5.workers.dev/";
-  var SINGLE = ["ref", "photo", "aligned", "thumb", "meta", "align"];
+  var SINGLE = ["ref", "photo", "aligned", "thumb", "meta", "align", "example"];
   var RECORD = { meta: 1, align: 1 };     // kept in doc.json, not as files
 
   var cfg = null, hooks = {}, gver = { palT: 0 };

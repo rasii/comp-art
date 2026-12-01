@@ -431,6 +431,16 @@ body.full .full-btn{ top: calc(8px + env(safe-area-inset-top, 0px)); }
 
 /* ---------- the View menu: its button beside full screen, the label of what's on, the menu ---------- */
 .view-btn{ right:54px; }
+/* the reference / example painting switch, top left of the picture */
+.src-switch{
+  position:absolute; top:8px; left:8px; z-index:6; display:flex; gap:2px; height:38px; padding:3px; box-sizing:border-box;
+  background: rgba(24,22,19,.62); border:1px solid rgba(237,230,217,.18); border-radius:19px;
+}
+.src-switch button{ font: inherit; font-size:13px; font-weight:500; color: var(--ink-dim); background:transparent; border:none; border-radius:16px; padding:0 12px; }
+.src-switch button.on{ background: var(--panel-2); color: var(--ink); }
+body.full .src-switch{ top: calc(8px + env(safe-area-inset-top, 0px)); }
+@media (max-width: 600px){ .src-long{ display:none; } }
+.example-row{ flex-wrap:wrap; gap:8px; }
 .full-btn.on{ color: var(--sienna); border-color: var(--sienna); }
 .view-chip{
   position:absolute; top:8px; right:100px; z-index:6; display:flex; align-items:stretch;   /* just left of the View button */
@@ -446,7 +456,7 @@ body.full .full-btn{ top: calc(8px + env(safe-area-inset-top, 0px)); }
 .stage-chip-text{ display:flex; align-items:center; padding:0 4px 0 12px; white-space:nowrap; }
 .view-legend{ display:flex; align-items:center; gap:4px; color: var(--ink-dim); white-space:nowrap; }
 .view-legend:empty{ display:none; }
-.view-legend i{ display:inline-block; width:10px; height:10px; border-radius:2px; margin-left:4px; }
+.view-legend i{ display:inline-block; width:10px; height:10px; border-radius:2px; margin-left:4px; box-shadow: 0 0 0 1px rgba(255,255,255,.35); }
 .view-menu{
   position:absolute; top:54px; right:8px; z-index:7;
   width: min(300px, calc(100% - 16px)); max-height: calc(100% - 62px); overflow-y:auto;
