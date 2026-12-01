@@ -262,9 +262,13 @@ window.Sync = (function(){
           ups.push(function(){
             return Store.get(P + k).then(function(b){
               if(!b) return;                           // nothing to upload after all: the cloud's entry stays
-              if(cv && cv.k && cv.k !== name) gc.push(cv.k);
-              doc.files[k] = { t: lt, k: name };
-              return putBlob(P + name, b);
+              var put = putBlob(P + name, b).then(function(){
+                if(cv && cv.k && cv.k !== name) gc.push(cv.k);
+                doc.files[k] = { t: lt, k: name };
+              });
+              // a server from before v2.70 refuses the example painting:
+              // everything else still syncs, and it's tried again next time
+              return k === "example" ? put.catch(function(){ done(1); }) : put;
             });
           });
         }

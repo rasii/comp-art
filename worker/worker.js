@@ -201,7 +201,7 @@ async function getFile(env, key) {
 // Only the files the app writes can be stored: index.json, palettes.json,
 // and a project's doc.json and images (p/<id>/<name>-<time>). So every
 // upload is covered by the project limit and the byte cap.
-const FILE_SHAPES = [/^index\.json$/, /^palettes\.json$/, /^p\/[A-Za-z0-9_-]{1,40}\/doc\.json$/, /^p\/[A-Za-z0-9_-]{1,40}\/(ref|photo|aligned|thumb|prog-[A-Za-z0-9_-]{1,40}|progt-[A-Za-z0-9_-]{1,40})-\d{1,16}$/];
+const FILE_SHAPES = [/^index\.json$/, /^palettes\.json$/, /^p\/[A-Za-z0-9_-]{1,40}\/doc\.json$/, /^p\/[A-Za-z0-9_-]{1,40}\/(ref|photo|aligned|thumb|example|prog-[A-Za-z0-9_-]{1,40}|progt-[A-Za-z0-9_-]{1,40})-\d{1,16}$/];
 
 async function putFile(req, env, acct, key) {
   if (!FILE_SHAPES.some(re => re.test(key))) throw fail(400, "bad-key");
