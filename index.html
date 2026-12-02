@@ -725,7 +725,35 @@
     <p class="mix-note sync-err" id="syncErr" hidden></p>
     <div class="row stretch">
       <button class="btn ghost" id="syncAdminBtn">Admin…</button>
+      <button class="btn ghost" id="dbxTestBtn">Dropbox test…</button>
       <button class="btn" id="syncDone">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- Dropbox sign-in test (temporary, until Sync uses Dropbox): dropbox-test.js -->
+<div class="modal" id="dbxModal" role="dialog" aria-modal="true" aria-labelledby="dbxTitle">
+  <div class="modal-box sync-box">
+    <p class="mix-title" id="dbxTitle">Dropbox sign-in test</p>
+    <p class="sync-status" id="dbxStatus"></p>
+    <label class="field"><span>Dropbox app key</span><input type="text" id="dbxKeyIn" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <p class="mix-note">Comes back to: <span id="dbxRedirect" class="dbx-addr"></span></p>
+    <div class="sync-view" id="dbxSignedOut">
+      <button class="btn primary full" id="dbxRedirectBtn">Sign in (comes back by itself)</button>
+      <a class="btn full" id="dbxPasteLink" target="_blank" rel="noopener">Sign in (shows a code to paste)</a>
+      <div class="row stretch">
+        <input type="text" id="dbxCodeIn" class="dbx-code" placeholder="Paste the code here" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button class="btn" id="dbxCodeBtn">Use code</button>
+      </div>
+    </div>
+    <div class="sync-view" id="dbxSignedIn" hidden>
+      <button class="btn primary full" id="dbxRunBtn">Run test</button>
+      <button class="btn ghost full" id="dbxSignOutBtn">Sign out of Dropbox</button>
+    </div>
+    <pre class="dbx-log" id="dbxLog"></pre>
+    <div class="row stretch">
+      <button class="btn ghost" id="dbxClearLog">Clear log</button>
+      <button class="btn" id="dbxDone">Done</button>
     </div>
   </div>
 </div>
@@ -916,5 +944,7 @@
 <script src="palettes-ui.js"></script>
 <script src="sync-ui.js"></script>
 <script src="app.js"></script>
+<script src="dropbox.js"></script>
+<script src="dropbox-test.js"></script>
 </body>
 </html>

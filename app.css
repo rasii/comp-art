@@ -525,6 +525,13 @@ body.full .full-bar #colorCard:has(#ccBody[hidden]){ display:none; }
 .menu-sync span:empty{ display:none; }
 .menu-sync.attn span{ color: var(--sienna); }
 
+/* ---------- Dropbox test ---------- */
+.dbx-addr{ font-family: ui-monospace, Menlo, Consolas, monospace; -webkit-user-select:text; user-select:text; word-break:break-all; }
+a.btn{ text-decoration:none; text-align:center; justify-content:center; }
+.dbx-code{ flex:1 1 auto; min-width:0; padding:9px 10px; background: var(--bg); color: var(--ink); border:1px solid var(--line); border-radius: var(--radius); font-size:16px; }
+.dbx-log{ margin:0; max-height:220px; overflow:auto; padding:8px 10px; background: var(--bg); border:1px solid var(--line); border-radius: var(--radius);
+  font: 11.5px/1.45 ui-monospace, Menlo, Consolas, monospace; color: var(--ink-dim); white-space:pre-wrap; -webkit-user-select:text; user-select:text; }
+
 /* ---------- help ---------- */
 .link-btn{ display:block; margin:14px auto 0; padding:6px 8px; background:none; border:none; color: var(--sienna); font-size:13.5px; text-decoration:underline; text-underline-offset:3px; }
 .help-modal{ padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); }
