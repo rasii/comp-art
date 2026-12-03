@@ -555,6 +555,7 @@ a.btn{ text-decoration:none; text-align:center; justify-content:center; }
 .help-body details[open] summary::before{ transform: rotate(90deg); }
 .help-body details > :not(summary){ margin-left:16px; }
 .help-body details[open]{ padding-bottom:6px; }
+.help-body a{ color: var(--sienna); text-underline-offset:3px; }
 .help-foot{ margin-top:18px !important; text-align:center; font-size:11.5px !important; color: var(--ink-dim); }
 
 /* ---------- sync ---------- */
