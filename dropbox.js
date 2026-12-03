@@ -152,8 +152,9 @@ var Dropbox = (function(){
     }).then(function(r){ return r.json(); });
   }
 
-  // A file in the app's folder (path like "/p/<id>/doc.json") → {blob, rev},
-  // or null when there's none.
+  // A file in the app's folder (a path like "/Sunset/Reference.jpg", or
+  // "rev:<rev>" for one version of a file) → {blob, rev}, or null when
+  // there's none.
   function get(path){
     return send(CONTENT + "files/download", function(t){
       return { method: "POST", cache: "no-store", headers: { Authorization: "Bearer " + t, "Dropbox-API-Arg": apiArg({ path: path }) } };
@@ -163,20 +164,25 @@ var Dropbox = (function(){
     }, function(e){ if(e.code === "not_found") return null; throw e; });
   }
   // Write a file. o.rev: only over that version; o.absent: only if there's
-  // none yet (either way, else a conflict). Resolves to its new rev.
+  // none yet (either way, else a conflict); o.rename: if there's one already,
+  // under a new name ("x (1).jpg"). Resolves to {rev, name, path}.
   function put(path, blob, o){
     o = o || {};
-    var mode = o.rev ? { ".tag": "update", update: o.rev } : o.absent ? "add" : "overwrite";
+    var mode = o.rev ? { ".tag": "update", update: o.rev } : (o.absent || o.rename) ? "add" : "overwrite";
     return send(CONTENT + "files/upload", function(t){
       return { method: "POST", body: blob, headers: { Authorization: "Bearer " + t, "Content-Type": "application/octet-stream",
-        "Dropbox-API-Arg": apiArg({ path: path, mode: mode, autorename: false, mute: true, strict_conflict: true }) } };
-    }).then(function(r){ return r.json(); }).then(function(m){ return m.rev; });
+        "Dropbox-API-Arg": apiArg({ path: path, mode: mode, autorename: !!o.rename, mute: true, strict_conflict: true }) } };
+    }).then(function(r){ return r.json(); }).then(function(m){ return { rev: m.rev, name: m.name, path: m.path_display }; });
+  }
+  // a file or folder to a new place (a conflict if something is there already)
+  function move(from, to){
+    return call("files/move_v2", { from_path: from, to_path: to, autorename: false });
   }
   // a file or a whole folder (fine if it's already gone)
   function remove(path){
     return call("files/delete_v2", { path: path }).catch(function(e){ if(e.code !== "not_found") throw e; });
   }
-  // what's in a folder ([] when there's no such folder)
+  // what's in a folder ("" for the app's folder itself; [] when there's no such folder)
   function list(path){
     var out = [];
     function more(r){
@@ -198,5 +204,5 @@ var Dropbox = (function(){
   }
 
   return { appKey: appKey, signedIn: signedIn, authUrl: authUrl, exchange: exchange, finishRedirect: finishRedirect,
-           get: get, put: put, remove: remove, list: list, account: account, signOut: signOut };
+           get: get, put: put, move: move, remove: remove, list: list, account: account, signOut: signOut };
 })();
