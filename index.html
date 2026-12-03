@@ -439,7 +439,7 @@
       <input type="file" id="archiveInput" accept=".zip,application/zip" hidden>
     </div>
     <ul class="proj-list" id="projList"></ul>
-    <p class="mix-note">Each project keeps its own reference, painting photos and progress. Palettes are shared by all of them. Everything is kept on this device, and on your sync account when Sync is on (up to 10 projects).</p>
+    <p class="mix-note">Each project keeps its own reference, painting photos and progress. Palettes are shared by all of them. Everything is kept on this device, and in your Dropbox when Sync is on.</p>
     <div class="row stretch"><button class="btn" id="projDone">Done</button></div>
   </div>
 </div>
@@ -641,11 +641,12 @@
 
       <details data-help="sync">
         <summary>Sync between devices</summary>
-        <p>Sync keeps your projects and palettes the same on your iPad, phone and computer (up to 10 projects). Open <b>⋯ › Sync</b>:</p>
+        <p>Sync keeps your projects and palettes the same on your iPad, phone and computer, through your own Dropbox. A free Dropbox account is plenty.</p>
         <ul>
-          <li><b>First device</b>: choose <i>New account</i>. Enter your name and the invite code from whoever runs the sync server (ask the person who gave you the app).</li>
-          <li><b>Other devices</b>: choose <i>I have a sync code</i> and enter the code shown on your first device.</li>
-          <li>Keep your sync code private: anyone with it can open your projects. <i>Change…</i> makes a new one, and the old one stops working.</li>
+          <li>Open <b>⋯ › Sync</b> and tap <b>Sign in with Dropbox</b>. Dropbox asks you to allow Comp-Art, then brings you back. Do this once on each device.</li>
+          <li>Comp-Art only sees its own folder in your Dropbox (in <i>Apps</i>). Nobody else can see your projects.</li>
+          <li>If you're not brought back to the app after signing in, use <i>Didn't come back here after signing in?</i> to sign in with a code instead.</li>
+          <li><b>Sign out</b> stops syncing on that device. Your projects stay on it and in your Dropbox.</li>
         </ul>
         <p>Everything still works offline. Changes sync when you're back online.</p>
       </details>
@@ -673,7 +674,7 @@
 
       <details data-help="privacy">
         <summary>Where your photos are kept</summary>
-        <p>Everything stays on this device unless you turn on Sync. Then your projects are also kept on the sync server, so your other devices can get them. Deleting the app, or clearing Safari's website data, removes what's on the device. Archive projects you want to keep.</p>
+        <p>Everything stays on this device unless you turn on Sync. Then your projects are also kept in your own Dropbox, so your other devices can get them. Deleting the app, or clearing Safari's website data, removes what's on the device. Archive projects you want to keep.</p>
       </details>
 
       <p class="help-foot">Comp-Art <span id="helpVersion"></span></p>
@@ -692,89 +693,33 @@
   </div>
 </div>
 
-<!-- sync: the same projects and palettes on all your devices -->
+<!-- sync: the same projects and palettes on all your devices, through your own Dropbox -->
 <div class="modal" id="syncModal" role="dialog" aria-modal="true" aria-labelledby="syncTitle">
   <div class="modal-box sync-box">
     <p class="mix-title" id="syncTitle">Sync</p>
-    <div class="sync-view" id="syncOff">
-      <p class="mix-note">Keeps your projects and palettes the same on all your devices (up to 10 projects). Your photos are kept on the Comp-Art sync server, and everything still works offline.</p>
-      <div class="seg sync-seg" id="syncSeg" role="tablist">
-        <button data-v="join" class="on">I have a sync code</button>
-        <button data-v="new">New account</button>
-      </div>
-      <div class="sync-form" id="syncJoinForm">
-        <label class="field"><span>Your sync code <em>(from another device: ⋯ › Sync)</em></span><input type="text" id="syncCodeIn" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"></label>
-        <button class="btn primary full" id="syncJoinBtn">Join</button>
-      </div>
-      <div class="sync-form" id="syncNewForm" hidden>
-        <label class="field"><span>Your name <em>(so the server's owner knows whose account it is)</em></span><input type="text" id="syncNameIn" maxlength="60" autocomplete="off"></label>
-        <label class="field"><span>Invite code <em>(from whoever runs the sync server)</em></span><input type="text" id="syncInviteIn" autocomplete="off" spellcheck="false"></label>
-        <button class="btn primary full" id="syncNewBtn">Turn on sync</button>
-      </div>
-      <label class="field" id="syncUrlField"><span>Sync server</span><input type="text" id="syncUrlIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://….workers.dev"></label>
-    </div>
     <div class="sync-view" id="syncOn" hidden>
       <p class="sync-status" id="syncStatus"></p>
       <button class="btn primary full" id="syncNowBtn">Sync now</button>
-      <div class="sync-code">
-        <span class="mix-note">Your sync code. Enter it once on each of your other devices; keep it private, it opens your projects.</span>
-        <div class="sync-code-row"><code id="syncCodeShow">••••-••••-••••-••••-••••</code><button class="btn small" id="syncCodeBtn">Show</button><button class="btn small" id="syncCopyBtn">Copy</button><button class="btn small ghost" id="syncRotateBtn" title="Change the sync code: the old one stops working">Change…</button></div>
+      <button class="btn full ghost" id="syncLeaveBtn">Sign out of Dropbox on this device…</button>
+    </div>
+    <div class="sync-view" id="syncOff">
+      <p class="mix-note sync-moved" id="syncMoved" hidden>Sync now uses your own Dropbox instead of the Comp-Art sync server. Sign in to turn it back on: what's on this device goes up to your Dropbox, and your other devices join it when they sign in too.</p>
+      <p class="mix-note">Keeps your projects and palettes the same on all your devices, through your own Dropbox. Comp-Art keeps them in a folder of its own there (in Apps), and can't see anything else in your Dropbox. Everything still works offline.</p>
+      <button class="btn primary full" id="syncSignInBtn">Sign in with Dropbox</button>
+      <p class="mix-note">Sign in once on each of your devices. No Dropbox account? A free one is plenty: sign up at dropbox.com.</p>
+      <button class="more-toggle" id="syncCodeToggle" aria-expanded="false" aria-controls="syncPasteForm">Didn't come back here after signing in?</button>
+      <div class="sync-form" id="syncPasteForm" hidden>
+        <p class="mix-note">Open Dropbox's page in a new tab instead: after you sign in, it shows a code. Copy it, come back here and paste it.</p>
+        <a class="btn full" id="syncPasteLink" target="_blank" rel="noopener">Sign in and get a code</a>
+        <div class="row stretch">
+          <input type="text" id="syncCodeIn" class="sync-code-in" placeholder="Paste the code here" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <button class="btn" id="syncCodeBtn">Use code</button>
+        </div>
       </div>
-      <button class="btn full ghost" id="syncLeaveBtn">Turn off sync on this device…</button>
     </div>
     <p class="mix-note sync-err" id="syncErr" hidden></p>
     <div class="row stretch">
-      <button class="btn ghost" id="syncAdminBtn">Admin…</button>
-      <button class="btn ghost" id="dbxTestBtn">Dropbox test…</button>
       <button class="btn" id="syncDone">Done</button>
-    </div>
-  </div>
-</div>
-
-<!-- Dropbox sign-in test (temporary, until Sync uses Dropbox): dropbox-test.js -->
-<div class="modal" id="dbxModal" role="dialog" aria-modal="true" aria-labelledby="dbxTitle">
-  <div class="modal-box sync-box">
-    <p class="mix-title" id="dbxTitle">Dropbox sign-in test</p>
-    <p class="sync-status" id="dbxStatus"></p>
-    <label class="field"><span>Dropbox app key</span><input type="text" id="dbxKeyIn" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-    <p class="mix-note">Comes back to: <span id="dbxRedirect" class="dbx-addr"></span></p>
-    <div class="sync-view" id="dbxSignedOut">
-      <button class="btn primary full" id="dbxRedirectBtn">Sign in (comes back by itself)</button>
-      <a class="btn full" id="dbxPasteLink" target="_blank" rel="noopener">Sign in (shows a code to paste)</a>
-      <div class="row stretch">
-        <input type="text" id="dbxCodeIn" class="dbx-code" placeholder="Paste the code here" autocomplete="off" autocapitalize="off" spellcheck="false">
-        <button class="btn" id="dbxCodeBtn">Use code</button>
-      </div>
-    </div>
-    <div class="sync-view" id="dbxSignedIn" hidden>
-      <button class="btn primary full" id="dbxRunBtn">Run test</button>
-      <button class="btn ghost full" id="dbxSignOutBtn">Sign out of Dropbox</button>
-    </div>
-    <pre class="dbx-log" id="dbxLog"></pre>
-    <div class="row stretch">
-      <button class="btn ghost" id="dbxClearLog">Clear log</button>
-      <button class="btn" id="dbxDone">Done</button>
-    </div>
-  </div>
-</div>
-
-<!-- admin: the sync server's accounts (needs the admin key) -->
-<div class="modal" id="adminModal" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
-  <div class="modal-box proj-box">
-    <div class="proj-head">
-      <p class="mix-title" id="adminTitle">Admin</p>
-      <button class="btn small" id="adminBack" hidden>Back</button>
-    </div>
-    <div class="sync-form" id="adminKeyView">
-      <label class="field"><span>Admin key</span><input type="password" id="adminKeyIn" autocomplete="off"></label>
-      <label class="field"><span>Sync server</span><input type="text" id="adminUrlIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://….workers.dev"></label>
-      <button class="btn primary full" id="adminOpenBtn">Open</button>
-    </div>
-    <div id="adminBody"></div>
-    <p class="mix-note" id="adminNote"></p>
-    <div class="row stretch">
-      <button class="btn ghost" id="adminForget" hidden>Forget admin key</button>
-      <button class="btn" id="adminDone">Done</button>
     </div>
   </div>
 </div>
@@ -940,11 +885,10 @@
 <script src="projects.js"></script>
 <script src="zip.js"></script>
 <script src="store.js"></script>
+<script src="dropbox.js"></script>
 <script src="sync.js"></script>
 <script src="palettes-ui.js"></script>
 <script src="sync-ui.js"></script>
 <script src="app.js"></script>
-<script src="dropbox.js"></script>
-<script src="dropbox-test.js"></script>
 </body>
 </html>

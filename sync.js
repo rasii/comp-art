@@ -1,9 +1,9 @@
 // Sync: keeps your projects and palettes the same on all your devices,
-// through the Comp-Art sync server (worker/worker.js, on Cloudflare).
+// through your own Dropbox (dropbox.js: the app's folder there).
 //
 // Local-first: everything still lives on the device (IndexedDB) and works
-// offline; sync runs in the background and merges, it never wipes. Each
-// account's files on the server:
+// offline; sync runs in the background and merges, it never wipes. The
+// files in the Dropbox folder:
 //   index.json       the projects: {projects: {id: {name, nameT, created,
 //                    updated, photos}}, deleted: {id: time}, purged: {id: 1}}
 //   palettes.json    {t, paints, palettes} (the whole record, newest wins)
@@ -17,24 +17,23 @@
 // Progress stages merge as a union (by id; the newer of a stage on both
 // wins); deleted stages and projects stay deleted; everything else: the
 // newest wins. The documents are written only over the version that was
-// read (If-Match), so a device that lost a race merges again.
+// read (Dropbox's rev), so a device that lost a race merges again.
 //
-// On this device: "sync" {url, code, name} (absent = sync off), "syncg"
+// On this device: "sync" {dropbox: true, name} (absent = sync off; the
+// sign-in itself is dropbox.js's), "syncg"
 // {palT}, and per project "p/<id>/syncv" ({name: {t, gone?, sig?}}), the
 // version of each file, bumped by every write the app makes.
 window.Sync = (function(){
   "use strict";
 
-  // the sync server's address (the Worker's workers.dev address)
-  var DEFAULT_URL = "https://comp-art-sync.rstigall-4f5.workers.dev/";
   var SINGLE = ["ref", "photo", "aligned", "thumb", "meta", "align", "example"];
   var RECORD = { meta: 1, align: 1 };     // kept in doc.json, not as files
 
   var cfg = null, hooks = {}, gver = { palT: 0 };
   var vers = {}, versLoad = {};
   var running = null, again = false, timer = 0;
-  // limited: projects over the project limit; full: the storage cap was hit
-  var st = { state: "off", last: 0, files: 0, done: 0, error: null, limited: [], full: false, info: null };
+  // full: the Dropbox is full; moved: sync was on with the old sync server
+  var st = { state: "off", last: 0, files: 0, done: 0, error: null, full: false, moved: false };
 
   function clone(v){ return v == null ? v : JSON.parse(JSON.stringify(v)); }
   function err(code){ var e = new Error(code); e.code = code; return e; }
@@ -76,40 +75,25 @@ window.Sync = (function(){
     schedule(4000);
   }
 
-  // ---------------- the server ----------------
-  // o: {body, headers, as: "blob", conn: {url, auth}} (conn: another
-  // server or key than this device's account, for signing up and admin)
-  function call(method, path, o){
-    o = o || {};
-    var conn = o.conn || { url: cfg.url, auth: "Bearer " + cfg.code }, h = {};
-    if(conn.auth) h.Authorization = conn.auth;
-    for(var k in o.headers || {}) h[k] = o.headers[k];
-    var as = o.as;
-    return fetch(conn.url + path, { method: method, headers: h, body: o.body, cache: "no-store" })
-      .catch(function(){ throw err("offline"); })
-      .then(function(res){
-        if(res.ok){
-          var etag = res.headers.get("ETag");
-          var p = as === "blob" ? res.blob() : res.json();
-          return p.then(function(data){ return { data: data, etag: etag }; });
-        }
-        if(res.status === 404 && method === "GET") return null;
-        return res.json().catch(function(){ return {}; }).then(function(j){ throw err(j.error || (res.status >= 500 ? "server" : "http" + res.status)); });
+  // ---------------- the Dropbox folder ----------------
+  function getJson(path){
+    return Dropbox.get("/" + path).then(function(r){
+      if(!r) return null;
+      return r.blob.text().then(function(t){
+        try { return { data: JSON.parse(t), etag: r.rev }; } catch(e){ throw err("server"); }
       });
+    });
   }
-  function getJson(path){ return call("GET", "/f/" + path); }
-  function getBlob(path){ return call("GET", "/f/" + path, { as: "blob" }).then(function(r){ return r && r.data; }); }
+  function getBlob(path){ return Dropbox.get("/" + path).then(function(r){ return r && r.blob; }); }
   function putBlob(path, blob){
     count(1);
-    return call("PUT", "/f/" + path, { body: blob, headers: { "Content-Type": blob.type || "application/octet-stream" } }).then(function(){ done(1); });
+    return Dropbox.put("/" + path, blob).then(function(){ done(1); });
   }
-  // a document, only over the version read (etag), or only if there's none yet
+  // a document, only over the version read (etag: its rev), or only if there's none yet
   function putDoc(path, v, etag){
-    var h = { "Content-Type": "application/json" };
-    if(etag) h["If-Match"] = etag; else h["X-If-Absent"] = "1";
-    return call("PUT", "/f/" + path, { body: JSON.stringify(v), headers: h });
+    return Dropbox.put("/" + path, new Blob([JSON.stringify(v)], { type: "application/json" }), etag ? { rev: etag } : { absent: true });
   }
-  function del(path){ return call("DELETE", "/f/" + path).catch(function(){}); }
+  function del(path){ return Dropbox.remove("/" + path).catch(function(){}); }
   function count(n){ status({ files: st.files + n }); }
   function done(n){ status({ done: st.done + n }); }
 
@@ -143,12 +127,9 @@ window.Sync = (function(){
   }
 
   function syncAll(){
-    var keySet = {}, idx = null, merged = null, limited = [], full = false, serverProjects = 0;
-    return call("GET", "/me").then(function(r){
-      status({ info: r && r.data });
-      serverProjects = (r && r.data && r.data.projects) || 0;
-      return Store.keys();
-    }).then(function(keys){
+    var keySet = {}, idx = null, merged = null, full = false;
+    if(!Dropbox.signedIn()) return Promise.reject(err("auth"));
+    return Store.keys().then(function(keys){
       keys.forEach(function(k){ keySet[k] = 1; });
       return getJson("index.json");
     }).then(function(r){
@@ -170,7 +151,6 @@ window.Sync = (function(){
         return chain.then(function(){
           return syncProject(id, keySet, 0).then(function(res){
             var p = Projects.get(id);
-            if(res.limit){ if(p) limited.push(p.name); return; }
             if(res.full){ full = true; return; }
             if(!p) return;
             merged.projects[id] = { name: p.name, nameT: p.nameT || 0, created: p.created, updated: Math.max(p.updated || 0, (merged.projects[id] || {}).updated || 0), photos: res.photos };
@@ -178,22 +158,16 @@ window.Sync = (function(){
         });
       }, Promise.resolve());
     }).then(function(){
-      status({ limited: limited, full: full });
-      // deleted projects: their files go from the server (once; and again
-      // for all of them when the server holds more project folders than
-      // expected, which an upload racing a deletion can leave behind)
-      var recheck = serverProjects > Object.keys(merged.projects).length;
-      var gone = Object.keys(merged.deleted).filter(function(id){ return recheck || !merged.purged[id]; });
-      return gone.reduce(function(chain, id){
-        return chain.then(function(){
-          return call("GET", "/list?prefix=" + encodeURIComponent("p/" + id + "/")).then(function(r){
-            var files = (r && r.data) || [];
-            return Promise.all(files.map(function(f){ return del(f.key); }));
-          }).then(function(){ merged.purged[id] = 1; });
-        });
-      }, Promise.resolve());
+      status({ full: full });
+      // deleted projects: their folders go from the Dropbox (any still
+      // there, including one an upload racing the deletion left behind)
+      return Dropbox.list("/p").then(function(entries){
+        var gone = entries.filter(function(e){ return e[".tag"] === "folder" && merged.deleted[e.name]; });
+        return gone.reduce(function(chain, e){
+          return chain.then(function(){ return del("p/" + e.name).then(function(){ merged.purged[e.name] = 1; }); });
+        }, Promise.resolve());
+      });
     }).then(function(){
-      if(st.info){ var info = clone(st.info); info.projects = Object.keys(merged.projects).length; status({ info: info }); }
       if(idx && JSON.stringify(idx.data) === JSON.stringify(merged)) return;
       return putDoc("index.json", merged, idx && idx.etag);
     });
@@ -262,13 +236,10 @@ window.Sync = (function(){
           ups.push(function(){
             return Store.get(P + k).then(function(b){
               if(!b) return;                           // nothing to upload after all: the cloud's entry stays
-              var put = putBlob(P + name, b).then(function(){
+              return putBlob(P + name, b).then(function(){
                 if(cv && cv.k && cv.k !== name) gc.push(cv.k);
                 doc.files[k] = { t: lt, k: name };
               });
-              // a server from before v2.70 refuses the example painting:
-              // everything else still syncs, and it's tried again next time
-              return k === "example" ? put.catch(function(){ done(1); }) : put;
             });
           });
         }
@@ -379,7 +350,6 @@ window.Sync = (function(){
         return { photos: doc.items.length };
       });
     }).catch(function(e){
-      if(e.code === "limit") return { limit: true };
       if(e.code === "storage") return { full: true };
       if(e.code === "conflict" && tries < 3) return syncProject(id, keySet, tries + 1);
       throw e;
@@ -388,74 +358,70 @@ window.Sync = (function(){
 
   // ---------------- turning it on and off ----------------
   function saveCfg(){ return cfg ? Store.set("sync", cfg) : Store.remove("sync"); }
-  // (https, except for a local test server: the sync code travels with every request)
-  function serverUrl(u){
-    u = String(u || DEFAULT_URL || "").trim().replace(/\/+$/, "");
-    if(!u) return "";
-    if(!/^https?:\/\//.test(u)) u = "https://" + u;
-    if(/^http:\/\//.test(u) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(u)) u = u.replace(/^http:/, "https:");
-    return u;
-  }
-  // a new account (needs the invite code)
-  function signup(url, invite, name){
-    url = serverUrl(url);
-    if(!url) return Promise.reject(err("no-server"));
-    return call("POST", "/signup", { body: JSON.stringify({ invite: invite, name: name }), headers: { "Content-Type": "application/json" }, conn: { url: url } }).then(function(r){
-      cfg = { url: url, code: r.data.code, name: r.data.name };
+  // Signed in to Dropbox: sync is on. The first sync on this device sends
+  // up what's here and merges with what's there already (both sets of
+  // palettes kept).
+  function turnOn(){
+    return Dropbox.account().catch(function(){ return {}; }).then(function(a){
+      cfg = { dropbox: true, name: a.name || "" };
+      gver.joined = false;
+      Store.set("syncg", gver).catch(function(){});
+      status({ moved: false, error: null });
       return saveCfg();
     }).then(function(){ run(); return clone(cfg); });
   }
-  // this device joins an account with its sync code
-  function join(url, code){
-    url = serverUrl(url);
-    if(!url) return Promise.reject(err("no-server"));
-    var prev = cfg;
-    cfg = { url: url, code: String(code || "").trim().toUpperCase() };
-    return call("GET", "/me").then(function(r){
-      cfg.name = r && r.data && r.data.name;
-      return saveCfg();
-    }).then(function(){ run(); return clone(cfg); }, function(e){ cfg = prev; throw e; });
+  // Sign in: to Dropbox's page and back (the app reloads; init finishes it).
+  // Already signed in (e.g. after signing out of sync only): straight on.
+  function signIn(){
+    if(Dropbox.signedIn()) return turnOn();
+    return Dropbox.authUrl(true).then(function(u){ location.href = u; return new Promise(function(){}); });
   }
+  // the other way: Dropbox's page shows a code, pasted here
+  function codeUrl(){ return Dropbox.authUrl(false, true); }
+  function useCode(code){ return Dropbox.exchange(code).then(turnOn); }
   function leave(){
     clearTimeout(timer);
     cfg = null;
-    gver.joined = false;                       // joining again keeps both palettes again
+    gver.joined = false;                       // signing in again keeps both palettes again
     Store.set("syncg", gver).catch(function(){});
-    status({ state: "off", error: null, last: 0, limited: [], full: false, info: null });
-    return saveCfg();
-  }
-  function rotate(){
-    return call("POST", "/rotate").then(function(r){ cfg.code = r.data.code; return saveCfg(); }).then(function(){ return cfg.code; });
-  }
-
-  // ---------------- admin (the account owner's screen) ----------------
-  // a: {url, key}
-  function admin(a, method, path, body, as){
-    return call(method, "/admin" + path, { body: body ? JSON.stringify(body) : null, headers: body ? { "Content-Type": "application/json" } : null,
-                                           as: as, conn: { url: serverUrl(a.url), auth: "Admin " + a.key } })
-      .then(function(r){ return r && r.data; });
+    status({ state: "off", error: null, last: 0, full: false });
+    return Promise.all([saveCfg(), Dropbox.signOut()]);
   }
 
   // ---------------- start ----------------
+  // Resolves to the result of coming back from Dropbox's sign-in page
+  // ({ok} or {error}), or null.
   function init(h){
     hooks = h || {};
     Projects.onWrite(onWrite);
+    var back = null;
     return Promise.all([Store.get("sync"), Store.get("syncg")]).then(function(r){
-      if(r[0] && r[0].url && r[0].code) cfg = r[0];
       if(r[1] && typeof r[1].palT === "number") gver = r[1];
+      if(r[0] && r[0].dropbox) cfg = r[0];
+      else if(r[0] && r[0].code){
+        // on with the old Comp-Art sync server (before v2.74): now Dropbox, signed in afresh
+        st.moved = true;
+        Store.remove("sync").catch(function(){});
+      }
     }).catch(function(){}).then(function(){
-      status({ state: cfg ? "idle" : "off" });
+      return Dropbox.finishRedirect();
+    }).then(function(r){
+      back = r;
+      if(r && r.ok) return turnOn();
+    }).then(function(){
+      status({ state: cfg ? (st.state === "syncing" ? "syncing" : "idle") : "off" });
       document.addEventListener("visibilitychange", function(){ if(!document.hidden && Date.now() - st.last > 20000) schedule(800); });
       window.addEventListener("online", function(){ schedule(800); });
       // while the app is open, now and then: picks up what another device did
       setInterval(function(){ if(cfg && !document.hidden && !running && Date.now() - st.last > 85000) run(); }, 30000);
+      return back;
     });
   }
 
   return {
-    init: init, run: run, signup: signup, join: join, leave: leave, rotate: rotate,
-    palettesChanged: palettesChanged, admin: admin,
-    on: function(){ return !!cfg; }, account: function(){ return clone(cfg); },
-    status: function(){ return clone(st); }, defaultUrl: function(){ return DEFAULT_URL; }
+    init: init, run: run, signIn: signIn, codeUrl: codeUrl, useCode: useCode, leave: leave,
+    palettesChanged: palettesChanged,
+    on: function(){ return !!cfg; }, signedIn: function(){ return Dropbox.signedIn(); },
+    account: function(){ return clone(cfg); }, status: function(){ return clone(st); }
   };
 })();

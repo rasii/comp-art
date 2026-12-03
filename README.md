@@ -14,8 +14,8 @@ palettes are shared by all projects.
 
 Runs entirely in the browser; photos stay on the device unless you turn on
 Sync (⋯ › Sync), which keeps your projects and palettes the same on all your
-devices through a small sync server of your own on Cloudflare (free tier;
-see [worker/README.md](worker/README.md)). Made for an iPad saved to the home
+devices through your own Dropbox (sign in once per device; the app only sees
+its own folder there). There's no server of ours. Made for an iPad saved to the home
 screen, but works on any modern browser.
 
 ## Files
@@ -26,7 +26,7 @@ screen, but works on any modern browser.
 | `app.css` | Styles (dark, fit-to-screen layout) |
 | `app.js` | The app: state, `render()`, gestures, alignment, compare, colour reading, Block-in, Progress, projects |
 | `palettes-ui.js` | The Mix and Palettes screens (installed by app.js with what they use) |
-| `sync-ui.js` | The Sync and Admin screens (installed by app.js with what they use) |
+| `sync-ui.js` | The Sync screen (installed by app.js with what it uses) |
 | `warp.js` | Perspective warp (4-point homography), shared with the worker |
 | `warp-worker.js` | Runs the warp off the main thread |
 | `detect.js` | Finds the canvas in the painting photo (whole-photo guess, and snapping rough points to the edges) |
@@ -37,8 +37,8 @@ screen, but works on any modern browser.
 | `pigments.js` | Pigment table by Colour Index code (PB29, PY35…), used to add your own paints by the pigments on the tube |
 | `progress.js` | The painting's stages (one per aligned photo), "even out lighting", and the timelapse recorder |
 | `projects.js` | Projects: one painting each, its data stored under its own prefix; the list; moving an older single painting into a first project |
-| `sync.js` | Sync: merges projects (stages by id, deletions kept), palettes and settings with the sync server; turning it on, codes, the admin calls |
-| `worker/worker.js` | The sync server (a Cloudflare Worker with one R2 bucket): accounts and sync codes, each account's files, the 10-project limit, admin |
+| `sync.js` | Sync: merges projects (stages by id, deletions kept), palettes and settings with the files in your Dropbox; turning it on and off |
+| `dropbox.js` | Dropbox: signing in (OAuth with PKCE, a refresh token kept on the device, no server), and reading, writing and deleting files in the app's folder |
 | `palettes.js` | Palettes and your own paints: saved on the device, export / import, the Default palette always available |
 | `mixbox.js` | [Mixbox](https://github.com/scrtwpns/mixbox) pigment-mixing model by Secret Weapons (Šárka Sochorová, Ondřej Jamriška), used unmodified under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) — non-commercial use only |
 | `munsell.js` | sRGB → Munsell (nearest renotation chip + measured value) and plain-words comparison |

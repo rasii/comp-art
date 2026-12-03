@@ -3375,7 +3375,7 @@
       .then(function(){ return openProject(Projects.activeId()); })
       .then(restoreSession)
       .catch(function(){ sessionReady = true; }).then(render)
-      .then(function(){ return syncReady; }).then(function(){ SU.renderSync(); if(Sync.on()) Sync.run(); });
+      .then(function(){ return syncReady; }).then(function(back){ SU.renderSync(); SU.afterSignIn(back); if(Sync.on()) Sync.run(); });
   }
 
   // ---- the Projects screen ----
@@ -3641,7 +3641,7 @@
   menuPalettes.addEventListener("click", function(){ closeMenu(); PU.openPalettesFromMenu(); });
   menuSync.addEventListener("click", function(){ closeMenu(); SU.openSync(); });
 
-  // ---- the Sync and Admin screens: sync-ui.js ----
+  // ---- the Sync screen: sync-ui.js ----
   var SU = SyncUI({
     $: $, toast: toast, askConfirm: askConfirm, fmtDay: fmtDay, show: show, state: state, render: render,
     openProject: openProject, newProject: newProject, renderProjects: renderProjects, projThumbUrls: projThumbUrls, projModal: projModal,

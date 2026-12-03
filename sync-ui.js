@@ -1,6 +1,5 @@
-// The Sync and Admin screens: turning sync on and off, the sync code and
-// the account's status; and, for whoever runs the sync server, every
-// account with its projects and photos. The syncing itself is sync.js.
+// The Sync screen: signing in to Dropbox and out, and how syncing is going.
+// The syncing itself is sync.js; the Dropbox side, dropbox.js.
 // app.js installs this with the pieces of the app it uses (A) and gets
 // back what it calls. The code is app.js's own, moved here as it was.
 window.SyncUI = function(A){
@@ -58,12 +57,11 @@ window.SyncUI = function(A){
     A.reloadOpenProject(keys);          // quietly, keeping the view (app.js)
   }
 
-  var syncModal = $("syncModal"), syncOff = $("syncOff"), syncOn = $("syncOn"), syncSeg = $("syncSeg");
-  var syncJoinForm = $("syncJoinForm"), syncNewForm = $("syncNewForm"), syncCodeIn = $("syncCodeIn"), syncNameIn = $("syncNameIn");
-  var syncInviteIn = $("syncInviteIn"), syncUrlField = $("syncUrlField"), syncUrlIn = $("syncUrlIn"), syncErr = $("syncErr");
-  var syncStatus = $("syncStatus"), syncCodeShow = $("syncCodeShow"), syncCodeBtn = $("syncCodeBtn");
+  var syncModal = $("syncModal"), syncOff = $("syncOff"), syncOn = $("syncOn"), syncErr = $("syncErr");
+  var syncStatus = $("syncStatus"), syncMoved = $("syncMoved"), syncSignInBtn = $("syncSignInBtn");
+  var syncCodeToggle = $("syncCodeToggle"), syncPasteForm = $("syncPasteForm"), syncPasteLink = $("syncPasteLink"), syncCodeIn = $("syncCodeIn");
   var menuSyncSub = $("menuSyncSub"), menuWhere = $("menuWhere");
-  var syncCodeShown = false, syncBusy = false;
+  var syncBusy = false;
 
   function ago(t){
     var s = (Date.now() - t)/1000;
@@ -73,256 +71,106 @@ window.SyncUI = function(A){
     return fmtDay(t);
   }
   var SYNC_ERRORS = {
-    offline: "Can't reach the sync server just now. Everything is safe on this device; it will try again.",
-    code: "This sync code no longer works: it was changed on another device, or the account was removed. Turn off sync here and join again with the current code.",
-    disabled: "Sync has been turned off for this account by whoever runs the sync server. Everything is still on this device.",
-    server: "The sync server had a problem. It will try again."
+    offline: "Can't reach Dropbox just now. Everything is safe on this device; it will try again.",
+    auth: "This device is no longer signed in to Dropbox (it was signed out, or Comp-Art was removed in Dropbox's settings). Sign in again to keep syncing; everything is still here.",
+    server: "Dropbox had a problem. It will try again."
   };
   function syncLine(s){
     if(s.state === "syncing") return s.done ? "Syncing… " + s.done + (s.done === 1 ? " image" : " images") : "Syncing…";
-    if(s.state === "error") return s.error === "offline" ? "Offline, will try again" : s.error === "disabled" ? "Turned off by the server" : s.error === "code" ? "Sync code no longer works" : "Problem, will try again";
-    if(s.limited && s.limited.length) return "Project limit reached";
-    if(s.full) return "Storage full";
+    if(s.state === "error") return s.error === "offline" ? "Offline, will try again" : s.error === "auth" ? "Sign in to Dropbox again" : "Problem, will try again";
+    if(s.full) return "Dropbox is full";
     return s.last ? "Up to date · " + ago(s.last) : "On";
   }
   function esc(t){ return String(t).replace(/[&<>"']/g, function(c){ return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function renderSync(){
     var s = Sync.status(), on = Sync.on(), acct = Sync.account();
-    menuSyncSub.textContent = on ? syncLine(s) : "";
-    menuSync.classList.toggle("attn", on && (s.state === "error" || s.full || (s.limited && s.limited.length > 0)));
-    menuWhere.textContent = on ? "synced with your sync account." : "your photos stay on this device.";
+    var reauth = on && s.state === "error" && s.error === "auth";
+    menuSyncSub.textContent = on ? syncLine(s) : s.moved ? "Now with Dropbox: sign in" : "";
+    menuSync.classList.toggle("attn", (on && (s.state === "error" || s.full)) || (!on && s.moved));
+    menuWhere.textContent = on ? "synced with your Dropbox." : "your photos stay on this device.";
     if(!syncModal.classList.contains("show")) return;
-    syncOff.hidden = on; syncOn.hidden = !on;
-    syncUrlField.hidden = on || !!Sync.defaultUrl();
+    syncOff.hidden = on && !reauth; syncOn.hidden = !on;
+    syncMoved.hidden = on || !s.moved;
+    syncSignInBtn.textContent = reauth ? "Sign in to Dropbox again" : "Sign in with Dropbox";
     if(!on) return;
     var html = "<b>" + esc(syncLine(s)) + "</b>";
-    if(s.info) html += "<br><span class='mix-note'>" + esc(acct.name || s.info.name || "") + " · " + s.info.projects + " of " + s.info.limit + " projects" + (s.info.cap ? " · " + mb(s.info.bytes || 0) + " of " + mb(s.info.cap) : "") + " on the server</span>";
+    if(acct && acct.name) html += "<br><span class='mix-note'>Dropbox: " + esc(acct.name) + "</span>";
     syncStatus.innerHTML = html;
     var msg = s.state === "error" ? (SYNC_ERRORS[s.error] || SYNC_ERRORS.server) : "";
-    if(s.limited && s.limited.length) msg = (msg ? msg + " " : "") + "Only " + ((s.info && s.info.limit) || 10) + " projects can sync, so " + s.limited.map(function(n){ return "“" + n + "”"; }).join(", ") + (s.limited.length > 1 ? " aren't" : " isn't") + " synced. Delete a project you no longer need to make room.";
-    if(s.full) msg = (msg ? msg + " " : "") + "Your account's storage on the server is full" + (s.info && s.info.cap ? " (" + mb(s.info.cap) + ")" : "") + ", so some photos aren't synced. Delete a project or some stages you no longer need to make room.";
+    if(s.full) msg = (msg ? msg + " " : "") + "Your Dropbox is full, so some photos aren't synced. Make room in your Dropbox, or delete projects or stages you no longer need.";
     syncErr.textContent = msg; syncErr.hidden = !msg;
-    syncCodeShow.textContent = syncCodeShown ? acct.code : "••••-••••-••••-••••-••••";
-    syncCodeBtn.textContent = syncCodeShown ? "Hide" : "Show";
     $("syncNowBtn").disabled = s.state === "syncing";
   }
   function openSync(){
-    syncCodeShown = false; syncErr.hidden = true;
-    if(!syncUrlIn.value) syncUrlIn.value = Sync.defaultUrl();
+    syncErr.hidden = true;
+    showPaste(false);
     syncModal.classList.add("show");
     renderSync();
   }
   function closeSync(){ syncModal.classList.remove("show"); }
-  function showSyncForm(v){
-    Array.prototype.forEach.call(syncSeg.children, function(b){ b.classList.toggle("on", b.dataset.v === v); });
-    syncJoinForm.hidden = v !== "join"; syncNewForm.hidden = v !== "new";
-    syncErr.hidden = true;
-  }
-  syncSeg.addEventListener("click", function(e){ var b = e.target.closest("button"); if(b) showSyncForm(b.dataset.v); });
-  var JOIN_ERRORS = {
-    invite: "That invite code isn't right.", code: "That sync code isn't right. Check it on your other device (⋯ › Sync › Show).",
-    closed: "This sync server isn't taking new accounts.", disabled: "That account has been turned off.",
-    offline: "Couldn't reach the sync server. Check the address and your connection.", "no-server": "Enter the sync server's address."
-  };
-  function syncAttempt(p, label){
+
+  // Signing in: to Dropbox's page, which comes back to the app (init in
+  // sync.js finishes it, then afterSignIn says how it went).
+  syncSignInBtn.addEventListener("click", function(){
     if(syncBusy) return;
     syncBusy = true; syncErr.hidden = true;
-    p().then(function(){
-      syncBusy = false; toast(label);
-      renderSync();
+    Sync.signIn().then(function(){
+      syncBusy = false; toast("Sync is on. Your projects are being synced."); renderSync();
     }, function(e){
       syncBusy = false;
-      syncErr.textContent = JOIN_ERRORS[e && e.code] || "That didn't work (" + ((e && e.code) || "error") + "). Try again.";
+      syncErr.textContent = e && e.code === "offline" ? "Couldn't reach Dropbox. Check your connection." : "Couldn't start signing in. Try again.";
       syncErr.hidden = false;
     });
+  });
+  function afterSignIn(r){
+    if(!r) return;
+    if(r.ok){ toast("Signed in to Dropbox. Your projects are being synced."); return; }
+    openSync();
+    if(r.error === "cancelled") return;
+    syncErr.textContent = "Signing in to Dropbox didn't work (" + r.error + "). Try again, or use a code instead.";
+    syncErr.hidden = false;
   }
-  $("syncJoinBtn").addEventListener("click", function(){
+
+  // Or: Dropbox's page in a new tab shows a code, pasted here. The link is
+  // made ready before the tap (a new tab has to open straight from it).
+  function showPaste(on){
+    syncPasteForm.hidden = !on;
+    syncCodeToggle.setAttribute("aria-expanded", on ? "true" : "false");
+    syncPasteLink.removeAttribute("href");
+    if(on) Sync.codeUrl().then(function(u){ syncPasteLink.href = u; }, function(){});
+  }
+  syncCodeToggle.addEventListener("click", function(){ showPaste(syncPasteForm.hidden); });
+  syncPasteLink.addEventListener("click", function(e){ if(!syncPasteLink.href){ e.preventDefault(); toast("One moment, then tap again."); } });
+  $("syncCodeBtn").addEventListener("click", function(){
     var code = syncCodeIn.value.trim();
     if(!code){ syncCodeIn.focus(); return; }
-    syncAttempt(function(){ return Sync.join(syncUrlIn.value, code); }, "Sync is on. Your projects are being synced.");
+    if(syncBusy) return;
+    syncBusy = true; syncErr.hidden = true;
+    Sync.useCode(code).then(function(){
+      syncBusy = false; syncCodeIn.value = ""; showPaste(false);
+      toast("Signed in to Dropbox. Your projects are being synced."); renderSync();
+    }, function(e){
+      syncBusy = false;
+      syncErr.textContent = e && e.code === "offline" ? "Couldn't reach Dropbox. Check your connection." : "That code didn't work. Codes work once, for a few minutes: get a new one and try again.";
+      syncErr.hidden = false;
+      showPaste(true);
+    });
   });
-  $("syncNewBtn").addEventListener("click", function(){
-    var name = syncNameIn.value.trim(), invite = syncInviteIn.value.trim();
-    if(!name){ syncNameIn.focus(); return; }
-    if(!invite){ syncInviteIn.focus(); return; }
-    syncAttempt(function(){ return Sync.signup(syncUrlIn.value, invite, name).then(function(){ syncCodeShown = true; }); }, "Sync is on. Note your sync code for your other devices.");
-  });
+
   $("syncNowBtn").addEventListener("click", function(){ Sync.run(); });
-  syncCodeBtn.addEventListener("click", function(){ syncCodeShown = !syncCodeShown; renderSync(); });
-  $("syncCopyBtn").addEventListener("click", function(){
-    var code = (Sync.account() || {}).code || "";
-    function shown(){ syncCodeShown = true; renderSync(); toast("Couldn't copy: the code is showing, select it to copy."); }
-    if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(function(){ toast("Sync code copied."); }, shown);
-    else shown();
-  });
-  $("syncRotateBtn").addEventListener("click", function(){
-    askConfirm("Change your sync code? The old one stops working at once, so your other devices will need the new code (⋯ › Sync there: turn off, then join with the new code).",
-      "Change code", function(){
-        Sync.rotate().then(function(){ syncCodeShown = true; renderSync(); toast("Your sync code has changed."); },
-                           function(e){ toast(e && e.code === "offline" ? "Couldn't reach the sync server. Try again." : "The code couldn't be changed. Try again."); });
-      });
-  });
   $("syncLeaveBtn").addEventListener("click", function(){
-    askConfirm("Turn off sync on this device? Your projects stay here and on the server, and other devices keep syncing. You can join again with your sync code, so make sure you have it.",
-      "Turn off", function(){ Sync.leave().then(function(){ showSyncForm("join"); renderSync(); }); });
+    askConfirm("Sign out of Dropbox on this device? Your projects stay here and in your Dropbox, and your other devices keep syncing. Sign in again any time.",
+      "Sign out", function(){ Sync.leave().then(function(){ renderSync(); }); });
   });
   $("syncDone").addEventListener("click", closeSync);
   syncModal.addEventListener("click", function(e){ if(e.target === syncModal) closeSync(); });
-  $("syncAdminBtn").addEventListener("click", function(){ closeSync(); openAdmin(); });
   setInterval(function(){ if(Sync.on()) renderSync(); }, 30000);     // "… min ago"
 
-  // ---- admin: the accounts on the sync server, for whoever runs it ----
-  var adminModal = $("adminModal"), adminBody = $("adminBody"), adminNote = $("adminNote"), adminBack = $("adminBack");
-  var adminKeyView = $("adminKeyView"), adminKeyIn = $("adminKeyIn"), adminUrlIn = $("adminUrlIn"), adminForget = $("adminForget");
-  var adminCfg = null, adminViews = [], adminUrls = [];
-  function adminFail(e){
-    adminNote.textContent = e && e.code === "admin" ? "That admin key isn't right." : e && e.code === "offline" ? "Couldn't reach the sync server." : "That didn't work (" + ((e && e.code) || "error") + ").";
-  }
-  function adminImg(img, acct, key){
-    if(!key) return;
-    Sync.admin(adminCfg, "GET", "/f/" + acct + "/" + key, null, "blob").then(function(b){
-      if(!b) return;
-      var u = URL.createObjectURL(b); adminUrls.push(u); img.src = u;
-    }).catch(function(){});
-  }
-  function adminClear(){ adminUrls.forEach(function(u){ URL.revokeObjectURL(u); }); adminUrls = []; adminBody.innerHTML = ""; adminNote.textContent = ""; }
-  function adminShow(view, push){
-    if(push !== false) adminViews.push(view);
-    adminClear();
-    adminBack.hidden = adminViews.length < 2;
-    view();
-  }
-  function openAdmin(){
-    adminViews = []; adminClear();
-    $("adminTitle").textContent = "Admin";
-    adminBack.hidden = true;
-    adminModal.classList.add("show");
-    Store.get("syncAdmin").then(function(a){
-      adminCfg = a && a.key ? a : null;
-      adminUrlIn.value = (a && a.url) || (Sync.account() || {}).url || Sync.defaultUrl();
-      adminKeyView.hidden = !!adminCfg; adminForget.hidden = !adminCfg;
-      if(adminCfg) adminShow(adminAccounts);
-    }).catch(function(){ adminKeyView.hidden = false; });
-  }
-  function closeAdmin(){ adminModal.classList.remove("show"); adminClear(); adminViews = []; }
-  $("adminOpenBtn").addEventListener("click", function(){
-    var a = { url: adminUrlIn.value.trim(), key: adminKeyIn.value };
-    if(!a.key){ adminKeyIn.focus(); return; }
-    Sync.admin(a, "GET", "/accounts").then(function(){
-      adminCfg = a; adminKeyIn.value = "";
-      Store.set("syncAdmin", a).catch(function(){});
-      adminKeyView.hidden = true; adminForget.hidden = false;
-      adminShow(adminAccounts);
-    }, adminFail);
-  });
-  adminForget.addEventListener("click", function(){
-    Store.remove("syncAdmin").catch(function(){});
-    adminCfg = null; adminViews = []; adminClear();
-    $("adminTitle").textContent = "Admin";
-    adminKeyView.hidden = false; adminForget.hidden = true; adminBack.hidden = true;
-  });
-  adminBack.addEventListener("click", function(){ adminViews.pop(); adminShow(adminViews[adminViews.length - 1], false); });
-  $("adminDone").addEventListener("click", closeAdmin);
-  adminModal.addEventListener("click", function(e){ if(e.target === adminModal) closeAdmin(); });
-  // sizes in the units Cloudflare counts in (1 GB = 1024³ bytes)
-  function mb(b){
-    var gb = b/1073741824, m = b/1048576;
-    if(gb >= 1) return (Math.round(gb*100)/100).toString().replace(/\.?0+$/, "") + " GB";
-    return (m < 10 && m > 0 ? (Math.round(m*10)/10) : Math.round(m)) + " MB";
-  }
-  function el(tag, cls, text){ var e = document.createElement(tag); if(cls) e.className = cls; if(text !== undefined) e.textContent = text; return e; }
-
-  function adminAccounts(){
-    $("adminTitle").textContent = "Accounts";
-    adminNote.textContent = "Loading…";
-    Sync.admin(adminCfg, "GET", "/accounts").then(function(r){
-      adminNote.textContent = r.accounts.length ? "" : "No accounts yet.";
-      adminBody.appendChild(el("p", "adm-total", mb(r.total) + " stored in all · the free tier is 10 GB · " + r.limit + " projects and " + mb(r.cap || 0) + " per account"));
-      var ul = el("ul", "adm-list");
-      r.accounts.sort(function(a, b){ return (b.seen || 0) - (a.seen || 0); }).forEach(function(a){
-        var li = el("li"), row = el("div", "adm-row" + (a.disabled ? " off" : ""));
-        var main = el("div", "proj-main");
-        main.appendChild(el("span", "proj-name", a.name + (a.disabled ? " · turned off" : "")));
-        main.appendChild(el("span", "proj-sub", a.projects + (a.projects === 1 ? " project · " : " projects · ") + mb(a.bytes) + " · last synced " + (a.seen ? ago(a.seen) : "never") + " · since " + fmtDay(a.created)));
-        var btns = el("div", "proj-btns");
-        var tog = el("button", "btn small", a.disabled ? "Turn on" : "Turn off");
-        tog.addEventListener("click", function(e){
-          e.stopPropagation();
-          Sync.admin(adminCfg, "POST", "/accounts/" + a.id, { disabled: !a.disabled }).then(function(){ adminShow(adminAccounts, false); }, adminFail);
-        });
-        var del = el("button", "btn small ghost", "Delete");
-        del.addEventListener("click", function(e){
-          e.stopPropagation();
-          askConfirm("Delete " + a.name + "’s account and everything it has on the sync server (" + mb(a.bytes) + ")? Their devices keep their own copies, but can't sync any more.",
-            "Delete", function(){ Sync.admin(adminCfg, "DELETE", "/accounts/" + a.id).then(function(){ toast("Account deleted."); adminShow(adminAccounts, false); }, adminFail); });
-        });
-        btns.appendChild(tog); btns.appendChild(del);
-        row.appendChild(main); row.appendChild(btns);
-        row.addEventListener("click", function(){ adminShow(function(){ adminAccount(a); }); });
-        li.appendChild(row); ul.appendChild(li);
-      });
-      adminBody.appendChild(ul);
-    }, adminFail);
-  }
-  function adminAccount(a){
-    $("adminTitle").textContent = a.name;
-    adminNote.textContent = "Loading…";
-    Sync.admin(adminCfg, "GET", "/f/" + a.id + "/index.json").then(function(idx){
-      var ids = Object.keys((idx && idx.projects) || {});
-      adminNote.textContent = ids.length ? "" : "No projects synced yet.";
-      var ul = el("ul", "adm-list");
-      ids.sort(function(x, y){ return (idx.projects[y].updated || 0) - (idx.projects[x].updated || 0); }).forEach(function(pid){
-        var p = idx.projects[pid], li = el("li"), row = el("div", "adm-row");
-        var img = el("img", "proj-thumb"); img.alt = "";
-        var main = el("div", "proj-main");
-        main.appendChild(el("span", "proj-name", p.name));
-        main.appendChild(el("span", "proj-sub", (p.photos || 0) + ((p.photos || 0) === 1 ? " progress photo · " : " progress photos · ") + fmtDay(p.updated || p.created)));
-        row.appendChild(img); row.appendChild(main);
-        Sync.admin(adminCfg, "GET", "/f/" + a.id + "/p/" + pid + "/doc.json").then(function(doc){
-          if(!doc) return;
-          var f = doc.files || {};
-          adminImg(img, a.id, "p/" + pid + "/" + ((f.thumb && f.thumb.k) || (f.ref && f.ref.k) || ""));
-          row.addEventListener("click", function(){ adminShow(function(){ adminProject(a, p, pid, doc); }); });
-        }).catch(function(){});
-        li.appendChild(row); ul.appendChild(li);
-      });
-      adminBody.appendChild(ul);
-    }, adminFail);
-  }
-  function adminProject(a, p, pid, doc){
-    $("adminTitle").textContent = p.name;
-    var P = "p/" + pid + "/", f = doc.files || {}, grid = el("div", "adm-grid"), items = doc.items || [];
-    function tile(label, key, full){
-      var img = el("img"); img.alt = label; img.title = label;
-      adminImg(img, a.id, P + key);
-      img.addEventListener("click", function(){ adminShow(function(){ adminPhoto(a, label, P + full); }); });
-      grid.appendChild(img);
-    }
-    if(f.ref && f.ref.k) tile("Reference", f.ref.k, f.ref.k);
-    if(f.photo && f.photo.k) tile("Latest painting photo", f.photo.k, f.photo.k);
-    items.forEach(function(it, i){ tile("Stage " + (i + 1) + " · " + fmtDay(it.t), it.tk || it.k, it.k); });
-    adminBody.appendChild(el("p", "adm-total", "The reference, the latest painting photo, then " + items.length + (items.length === 1 ? " progress photo" : " progress photos") + ". Tap one to see it full size."));
-    adminBody.appendChild(grid);
-  }
-  function adminPhoto(a, label, key){
-    $("adminTitle").textContent = label;
-    var img = el("img", "adm-full"); img.alt = label;
-    adminNote.textContent = "Loading…";
-    Sync.admin(adminCfg, "GET", "/f/" + a.id + "/" + key, null, "blob").then(function(b){
-      adminNote.textContent = "";
-      if(!b) return;
-      var u = URL.createObjectURL(b); adminUrls.push(u); img.src = u;
-    }, adminFail);
-    adminBody.appendChild(img);
-  }
-
-  // the Escape key, from app.js: true when it closed the admin screen
+  // the Escape key, from app.js
   function closeIfOpen(){
     if(syncModal.classList.contains("show")) closeSync();
-    if(!adminModal.classList.contains("show")) return false;
-    closeAdmin();
-    return true;
+    return false;
   }
 
-  return { syncHooks: syncHooks, renderSync: renderSync, openSync: openSync, closeIfOpen: closeIfOpen };
+  return { syncHooks: syncHooks, renderSync: renderSync, openSync: openSync, afterSignIn: afterSignIn, closeIfOpen: closeIfOpen };
 };
