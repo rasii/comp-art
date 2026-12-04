@@ -307,9 +307,7 @@
     compareCur.style.opacity = state.peeking ? "0" : String(state.opacity/100);
     adjustSwitch.classList.toggle("on", state.adjusting);
     compareFrame.classList.toggle("adjusting", state.adjusting);
-    show(resetPosBtn, !stageView && (state.adjusting || state.offU !== 0 || state.offV !== 0));
-    adjustSwitch.disabled = !!stageView;                 // an older stage keeps the alignment it was saved with
-    adjustSwitch.closest(".ctrl-row").classList.toggle("disabled", !!stageView);
+    show(resetPosBtn, state.adjusting || state.offU !== 0 || state.offV !== 0);
     // the offset is a fraction of the photo, which is letterboxed in its frame
     // mirrored: the pictures flip about the frame's centre, and so does the offset
     var mir = mirrorNow(), flip = mir ? " scaleX(-1)" : "";
@@ -683,11 +681,26 @@
 
   // ---- an older stage in Compare (Progress › Compare, or a double-tap) ----
   // The stage's own picture (aligned when it was taken) stands in for the
-  // painting, for a look: the latest photo, its alignment and position wait
-  // untouched, and nothing is saved or synced. ✕ on its label, Align, or
+  // painting, for a look: the latest photo and its alignment wait untouched
+  // (the position is the project's, so it applies here too and can be
+  // adjusted here). ✕ on its label, Align, or
   // opening a project again goes back. stageView: {id, im, live}.
   var stageView = null, stageChip = $("stageChip"), stageChipText = $("stageChipText"), stageChipX = $("stageChipX");
-  function shownOff(){ return stageView ? { u: 0, v: 0 } : { u: state.offU, v: state.offV }; }
+  // the project's shift of the painting against the reference (Adjust
+  // position): the same for every photo and stage of the project
+  function shownOff(){ return { u: state.offU, v: state.offV }; }
+  // A stage's picture (an image or canvas, w × h) with the project's shift
+  // drawn in, the uncovered strip in the app's background colour; the
+  // picture itself when there's no shift.
+  function shiftedStage(src, w, h){
+    var du = Math.round(state.offU*w), dv = Math.round(state.offV*h);
+    if(!du && !dv) return src;
+    var c = document.createElement("canvas"); c.width = w; c.height = h;
+    var ctx = c.getContext("2d");
+    ctx.fillStyle = "#181613"; ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(src, du, dv, w, h);
+    return c;
+  }
   function compareStage(i){
     var it = Progress.items()[i], ps = PStore;
     if(!it) return;
@@ -1019,7 +1032,7 @@
       undoPhoto = null; detectSeq++; state.detecting = false;
       if(state.photo !== u.photo) dropImage(state.photo);
       state.photo = u.photo; state.aligned = u.aligned; state.corners = u.corners; state.cornerSure = null;
-      state.photoKey = u.photoKey; state.fromStage = u.fromStage; state.offU = u.offU; state.offV = u.offV;
+      state.photoKey = u.photoKey; state.fromStage = u.fromStage;
       var ps = PStore;
       u.blob.then(function(b){ if(b && PStore === ps) persistBlob("photo", b); });
       persistMeta();
@@ -1090,7 +1103,7 @@
       // for "Cancel, back to Compare"
       if(!undoPhoto && state.aligned && state.photo){
         undoPhoto = { photo: state.photo, aligned: state.aligned, corners: state.corners, photoKey: state.photoKey, fromStage: !!state.fromStage,
-                      offU: state.offU, offV: state.offV, blob: PStore.get("photo").catch(function(){ return null; }) };
+                      blob: PStore.get("photo").catch(function(){ return null; }) };
         state.photo = null; state.aligned = null;
       }
       var reused = setPhoto(im, null);
@@ -1439,7 +1452,6 @@
       if(undoPhoto){ dropImage(undoPhoto.photo); dropImage(undoPhoto.aligned); undoPhoto = null; }
       dropImage(state.aligned);
       state.aligned = im;
-      state.offU = 0; state.offV = 0;
       state.adjusting = false; state.opacityBeforeAdjust = null;
       if(!state.fromStage) state.lastCorners = { ar: state.photo.w/state.photo.h, pts: state.corners.map(copyPt) };
       state.reading = null;
@@ -2546,16 +2558,18 @@
       return ctx.getImageData(0, 0, c.width, c.height).data;
     });
   }
-  // a stage as shown: as photographed, or with the lighting evened out
+  // a stage as shown: as photographed, or with the lighting evened out, and
+  // with the project's position shift
   function shownStage(i){
     var it = Progress.items()[i];
-    if(!progEven) return urlOfStage(it.id);
-    return Promise.all([ensureGains(), Progress.blob(it.id)]).then(function(r){
+    if(!progEven && !state.offU && !state.offV) return urlOfStage(it.id);
+    return Promise.all([progEven ? ensureGains() : null, Progress.blob(it.id)]).then(function(r){
       return decodeBlob(r[1]).then(function(img){
         var s = Math.min(1, 1600/Math.max(img.naturalWidth, img.naturalHeight));
         var c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth*s); c.height = Math.round(img.naturalHeight*s);
         c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-        Progress.adjust(c, r[0][i], false);
+        if(r[0]) Progress.adjust(c, r[0][i], false);
+        c = shiftedStage(c, c.width, c.height);
         return c.toDataURL("image/jpeg", 0.9);
       });
     });
@@ -2588,7 +2602,7 @@
     var pc = imageRect(progFrame);
     progImg.style.filter = squintFilter(Math.max(pc.w*progFrame.clientWidth, pc.h*progFrame.clientHeight));
     // the large view
-    var key = it.id + ":" + (progEven ? "e" : "o") + ":" + n;
+    var key = it.id + ":" + (progEven ? "e" : "o") + ":" + n + ":" + state.offU.toFixed(4) + ":" + state.offV.toFixed(4);
     if(key !== progShownKey){
       progShownKey = key;
       shownStage(progIndex).then(function(src){ if(progShownKey === key) progImg.src = src; }).catch(function(){});
@@ -2718,7 +2732,7 @@
         if(PStore !== ps) return;
         setPhoto(im, defaultCorners());
         state.photoKey = last.key; state.fromStage = true;
-        state.offU = 0; state.offV = 0; state.reading = null;
+        state.reading = null;
         return warpAsync(im, cornersToPx(state.corners, im.w, im.h), state.ref.w, state.ref.h).then(function(al){
           if(PStore !== ps) return;
           dropImage(state.aligned); state.aligned = al;
@@ -2834,6 +2848,7 @@
             src.getContext("2d").drawImage(img, 0, 0);
             Progress.adjust(src, G, gray);
           }
+          src = shiftedStage(src, w, h);
           if(withRef) return referenceForSaving(w, h).then(function(ref){
             if(seq !== stageSeq) throw new Error("closed");
             return canvasToBlob(sideBySideCanvas(ref, { src: src, w: w, h: h }, header), "image/jpeg", 0.92);
@@ -2949,7 +2964,8 @@
           var c = document.createElement("canvas"); c.width = videoCanvas.width; c.height = videoCanvas.height;
           var ctx = c.getContext("2d"); ctx.imageSmoothingQuality = "high";
           ctx.drawImage(img, 0, 0, c.width, c.height);
-          return Progress.adjust(c, (G && k < items.length) ? G[k] : null, gray);
+          c = Progress.adjust(c, (G && k < items.length) ? G[k] : null, gray);
+          return k < items.length ? shiftedStage(c, c.width, c.height) : c;
         });
       });
     }
@@ -3002,7 +3018,7 @@
       var c = document.createElement("canvas"); c.width = CW; c.height = CH;
       var cx = c.getContext("2d"); cx.imageSmoothingQuality = "high"; cx.drawImage(img, 0, 0, CW, CH);
       Progress.adjust(c, G, gray);
-      ctx.drawImage(c, x, y);
+      ctx.drawImage(i < items.length ? shiftedStage(c, CW, CH) : c, x, y);
       ctx.fillStyle = "#EDE6D9"; ctx.font = "600 " + Math.round(cap*0.42) + "px -apple-system, 'Segoe UI', sans-serif";
       ctx.fillText(label, x, y + CH + cap*0.5);
       if(sub){
