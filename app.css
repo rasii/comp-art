@@ -90,7 +90,7 @@ header p{
 main{
   flex:1 1 auto; min-height:0; overflow-y:auto;
   display:flex; flex-direction:column;
-  max-width: 1400px; width:100%; margin: 0 auto;
+  max-width: 2400px; width:100%; margin: 0 auto;
   padding: 12px 16px;
   gap: 12px;
 }
