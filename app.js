@@ -2765,7 +2765,7 @@
   }
   function referenceFile(){
     if(!state.ref) return Promise.resolve(null);
-    var name = "comp-art-reference-" + fileStamp();
+    var name = projFilePrefix() + "-reference-" + fileStamp();
     if(refIntensityOn()) return refForSaving().then(function(src){
       var c = document.createElement("canvas"); c.width = state.ref.w; c.height = state.ref.h;
       if(src.naturalWidth){ c.width = src.naturalWidth; c.height = src.naturalHeight; }
@@ -2779,10 +2779,10 @@
     });
   }
   function progressFiles(){
-    var stamp = fileStamp();
+    var stamp = fileStamp(), prefix = projFilePrefix();
     return Progress.items().map(function(it, i){
       var b = Progress.cached(it.id);
-      return b ? new File([b], "comp-art-stage-" + (i < 9 ? "0" : "") + (i + 1) + "-" + stamp + ".jpg", { type: "image/jpeg" }) : null;
+      return b ? new File([b], prefix + "-stage-" + (i < 9 ? "0" : "") + (i + 1) + "-" + stamp + ".jpg", { type: "image/jpeg" }) : null;
     });
   }
   function saveAllProgress(){
@@ -2859,7 +2859,7 @@
         });
       }).then(function(b){
         if(seq !== stageSeq) return;
-        stageFiles = { stage: new File([b], "comp-art-stage-" + num + (withRef ? "-with-reference-" : "-") + stamp + ".jpg", { type: "image/jpeg" }) };
+        stageFiles = { stage: new File([b], projFilePrefix() + "-stage-" + num + (withRef ? "-with-reference-" : "-") + stamp + ".jpg", { type: "image/jpeg" }) };
         stageButtons(true);
       }).catch(function(){
         if(seq !== stageSeq) return;
@@ -2973,7 +2973,7 @@
     videoRun.promise.then(function(res){
       videoRun = null;
       var ext = res.type.indexOf("mp4") >= 0 ? "mp4" : "webm";
-      showResult(new File([res.blob], "comp-art-timelapse-" + fileStamp() + "." + ext, { type: res.type }), "Timelapse",
+      showResult(new File([res.blob], projFilePrefix() + "-timelapse-" + fileStamp() + "." + ext, { type: res.type }), "Timelapse",
                  Math.round(res.seconds) + " seconds, " + Math.max(1, Math.round(res.blob.size/1048576)) + " MB.");
       videoCanvas.hidden = true; videoPreview.hidden = false;
       videoPreview.src = videoUrl; videoPreview.play().catch(function(){});
@@ -3052,7 +3052,7 @@
     }).then(function(blob){
       if(run !== sheetRun) return;
       videoBar.style.width = "100%";
-      showResult(new File([blob], "comp-art-contact-sheet-" + fileStamp() + ".jpg", { type: "image/jpeg" }), "Contact sheet",
+      showResult(new File([blob], projFilePrefix() + "-contact-sheet-" + fileStamp() + ".jpg", { type: "image/jpeg" }), "Contact sheet",
                  count + " pictures, " + W + " × " + (H + top) + " px.");
       sheetPreview.src = videoUrl; sheetPreview.hidden = false;
     }).catch(function(e){
@@ -3153,6 +3153,13 @@
     ctx.drawImage(grayCopy({ w: w, h: h }, refSrc || state.ref.canvas), 0, top, w, h);
     ctx.drawImage(grayCopy({ w: w, h: h }, paint.src), row ? w + gap : 0, row ? top : top + h + gap, w, h);
     return c;
+  }
+  // the start of a saved stage's file name: the project's name, without what
+  // a file name can't have
+  function projFilePrefix(id){
+    var p = id ? Projects.get(id) : Projects.active();
+    var s = String((p && p.name) || "").replace(/[\u0000-\u001f\\/:*?"<>|]/g, "-").replace(/\s+/g, " ").trim().replace(/[. ]+$/, "").slice(0, 80).trim();
+    return s || "comp-art";
   }
   function fileStamp(){
     var d = new Date(), p = function(n){ return (n < 10 ? "0" : "") + n; };
@@ -3473,8 +3480,8 @@
     return ps.get("progress").then(function(r){
       var items = Array.isArray(r) ? r : (r && r.items) || [];
       return Promise.all(items.map(function(it){ return ps.get("prog-" + it.id); })).then(function(bs){
-        var stamp = fileStamp(), files = [];
-        bs.forEach(function(b, i){ if(b) files.push(new File([b], "comp-art-stage-" + (i < 9 ? "0" : "") + (i + 1) + "-" + stamp + ".jpg", { type: "image/jpeg" })); });
+        var stamp = fileStamp(), prefix = projFilePrefix(id), files = [];
+        bs.forEach(function(b, i){ if(b) files.push(new File([b], prefix + "-stage-" + (i < 9 ? "0" : "") + (i + 1) + "-" + stamp + ".jpg", { type: "image/jpeg" })); });
         return files;
       });
     });
