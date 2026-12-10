@@ -1041,28 +1041,59 @@
   });
 
   // ---------------- loading photos ----------------
-  // forNew: the photo starts a new project, made only once a photo is picked
-  // (cancelling the picker leaves no empty project behind)
+  // how: true, the photo starts a new project, made only once a photo is
+  // picked (cancelling the picker leaves no empty project behind);
+  // "replace", it takes the reference's place and nothing else changes
   var refForNew = false;
-  function pickReference(forNew){ refForNew = !!forNew; refInput.click(); }
+  function pickReference(how){ refForNew = how || false; refInput.click(); }
   refInput.addEventListener("cancel", function(){ refForNew = false; });
   addRefBtn.addEventListener("click", function(){ pickReference(false); });
   changeRefBtn.addEventListener("click", function(){
     var n = Progress.count();
-    if(!n){ pickReference(false); return; }
-    // the progress photos belong to this reference: a different one is a new painting
-    askConfirm("This project has " + n + " progress photo" + (n > 1 ? "s" : "") + " of its reference. Start a new project with a different reference? This one is kept.",
-      "New project", function(){ pickReference(true); });
+    if(!n && !state.aligned){ pickReference(false); return; }
+    // an edited copy of the reference keeps everything; a different one is a new painting
+    askConfirm(n ? "Replace the reference with an edited copy of it? The progress photos, alignment and settings stay as they are. Or start a new project with a different reference (this one is kept)."
+                 : "Replace the reference with an edited copy of it? The painting photo and its alignment stay as they are.",
+      "Replace reference", function(){ pickReference("replace"); },
+      n ? { label: "New project", action: function(){ pickReference(true); } }
+        : { label: "Different reference", action: function(){ pickReference(false); } });
   });
   refInput.addEventListener("change", function(){
     var f = refInput.files && refInput.files[0], forNew = refForNew;
     refInput.value = ""; refForNew = false;
     if(!f) return;
     decodeToCanvas(f, WORK_DIM).then(function(im){
+      if(forNew === "replace"){ replaceReference(f, im); return; }
       if(!forNew){ useReference(f, im); return; }
       return openProject(Projects.create()).then(function(){ persistMeta(); useReference(f, im); });
     }).catch(function(){ toast("That photo couldn't be opened. Try another one."); });
   });
+  // an edited copy of the reference: just the picture changes (what's worked
+  // out from it is worked out again); stages, alignment and settings stay
+  function replaceReference(f, im){
+    var old = state.ref;
+    forgetLooks();
+    state.ref = im;
+    dropImage(old);
+    sourceChanged();
+    progFilesReady = false; stageFiles = null;
+    persistBlob("ref", f);
+    if(!Progress.count()) thumbOf(f).then(function(t){ PStore.set("thumb", t); }).catch(function(){});
+    refitExample(im);
+    render();
+    toast("Reference replaced");
+  }
+  function refitExample(im){
+    if(!state.example) return;
+    var ps = PStore;
+    dropImage(state.example); state.example = null;
+    PStore.get("example").then(function(b){ return b && fitExample(b, im); }).then(function(r){
+      if(!r || PStore !== ps || state.ref !== im) return;
+      state.example = r.im;
+      if(state.useExample) sourceChanged();
+      render();
+    }).catch(function(){});
+  }
   function useReference(f, im){
       undoPhoto = null; forgetLooks();
       dropImage(state.ref); dropImage(state.photo); dropImage(state.aligned);
@@ -1080,16 +1111,7 @@
       // the project's picture in the list, until it has progress photos
       thumbOf(f).then(function(t){ PStore.set("thumb", t); }).catch(function(){});
       // the example painting, fitted again to the new reference's shape
-      if(state.example){
-        var ps = PStore;
-        dropImage(state.example); state.example = null;
-        PStore.get("example").then(function(b){ return b && fitExample(b, im); }).then(function(r){
-          if(!r || PStore !== ps || state.ref !== im) return;
-          state.example = r.im;
-          if(state.useExample) sourceChanged();
-          render();
-        }).catch(function(){});
-      }
+      refitExample(im);
   }
 
   addCurBtn.addEventListener("click", function(){ curInput.click(); });
