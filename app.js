@@ -2584,12 +2584,13 @@
     if(progSlider.value != progIndex) progSlider.value = progIndex;
     progSlider.disabled = n < 2; progPlay.disabled = n < 2;
     var w = stageWhen(it.t, items[0].t);
-    // the painting time for this stage (tap to change it) and so far
+    // the painting time for this stage (tap to change it) and so far (always
+    // shown, 0 min before any, so the line doesn't come and go while scrolling)
     var durs = stageMs(items), sofar = durs.slice(0, progIndex + 1).reduce(function(a, b){ return a + b; }, 0);
     var mine = durs[progIndex], set = progDur[it.id] !== undefined;
     var since = "This stage: <button class=\"prog-time\" id=\"progTimeBtn\" title=\"Change the painting time for this stage\">"
       + (mine || set ? minsText(mine) : "no time") + (set ? " (set)" : "") + "</button>"
-      + (sofar ? " · about " + minsText(sofar) + " of painting so far" : "");
+      + " · " + (sofar ? "about " + minsText(sofar) : "0 min") + " of painting so far";
     progInfo.innerHTML = "<b>Stage " + (progIndex + 1) + " of " + n + "</b> · " + w.when + "<br><span>" + since + "</span>";
     progEvenSwitch.classList.toggle("on", progEven);
     progEvenSwitch.disabled = n < 2;

@@ -109,38 +109,52 @@ window.Progress = (function(){
   for(var i=0;i<256;i++){ var c = i/255; LIN[i] = c <= 0.04045 ? c/12.92 : Math.pow((c+0.055)/1.055, 2.4); }
   function toByte(l){ var c = l <= 0.0031308 ? 12.92*l : 1.055*Math.pow(l, 1/2.4) - 0.055; return c <= 0 ? 0 : c >= 1 ? 255 : Math.round(c*255); }
 
-  // Per-stage gains [r, g, b] that bring each stage's lighting to the
-  // latest stage's. Between two neighbouring stages most of the painting is
-  // unchanged, so the typical (median) ratio of their pixels is the change
-  // in lighting, not in paint. The ratios are chained back from the last
-  // stage. smalls: same-size RGBA pixel arrays, one per stage, in order.
+  // Per-stage gains [r, g, b] that bring every stage to the same lighting.
+  // Between two neighbouring stages most of the painting is unchanged, so
+  // the typical (median) ratio of their pixels is the change in lighting,
+  // not in paint: for brightness, and for each colour against it. The
+  // ratios are chained along the stages, then centred on the typical stage
+  // (so the history isn't brightened or tinted to match one photo), and the
+  // colour part is kept within ±10% (so small errors can't build up into a
+  // cast). smalls: same-size RGBA pixel arrays, one per stage, in order.
+  var COLOUR_CAP = 0.1;
   function gains(smalls){
-    var n = smalls.length, G = new Array(n);
-    G[n-1] = [1, 1, 1];
-    var BINS = 600, LR = 1.2, hist = [new Uint32Array(BINS), new Uint32Array(BINS), new Uint32Array(BINS)];   // ln ratios in ±LR
+    var n = smalls.length, Y = new Array(n), C = new Array(n);
+    Y[n-1] = 0; C[n-1] = [0, 0, 0];
+    var BINS = 600, LR = 1.2, hist = [new Uint32Array(BINS), new Uint32Array(BINS), new Uint32Array(BINS), new Uint32Array(BINS)];   // ln ratios in ±LR: r, g, b, brightness
+    function bin(lr){ var k = Math.round((lr + LR)/(2*LR)*(BINS-1)); return k >= 0 && k < BINS ? k : -1; }
+    function median(h){
+      var total = 0, acc = 0, k;
+      for(k=0;k<BINS;k++) total += h[k];
+      for(k=0;k<BINS && acc < total/2;k++) acc += h[k];
+      return (k - 1)/(BINS-1)*2*LR - LR;
+    }
     for(var s=n-2; s>=0; s--){
-      var a = smalls[s], b = smalls[s+1], r = [1, 1, 1];
+      var a = smalls[s], b = smalls[s+1], r = [0, 0, 0], y = 0;
       hist.forEach(function(h){ h.fill(0); });
       var cnt = 0;
       for(var p=0; p<a.length; p+=4){
         for(var ch=0; ch<3; ch++){
-          var x = LIN[a[p+ch]], y = LIN[b[p+ch]];
-          if(x < 0.02 || y < 0.02 || x > 0.95 || y > 0.95) continue;
-          var lr = Math.log(y/x), bin = Math.round((lr + LR)/(2*LR)*(BINS-1));
-          if(bin < 0 || bin >= BINS) continue;
-          hist[ch][bin]++; if(ch === 0) cnt++;
+          var x = LIN[a[p+ch]], z = LIN[b[p+ch]];
+          if(x < 0.02 || z < 0.02 || x > 0.95 || z > 0.95) continue;
+          var k = bin(Math.log(z/x));
+          if(k >= 0){ hist[ch][k]++; if(ch === 0) cnt++; }
         }
+        var ya = 0.2126*LIN[a[p]] + 0.7152*LIN[a[p+1]] + 0.0722*LIN[a[p+2]], yb = 0.2126*LIN[b[p]] + 0.7152*LIN[b[p+1]] + 0.0722*LIN[b[p+2]];
+        if(ya >= 0.02 && yb >= 0.02 && ya <= 0.95 && yb <= 0.95){ k = bin(Math.log(yb/ya)); if(k >= 0) hist[3][k]++; }
       }
-      if(cnt > 200) for(ch=0; ch<3; ch++){
-        var total = 0, h = hist[ch], half, acc = 0, k;
-        for(k=0;k<BINS;k++) total += h[k];
-        half = total/2;
-        for(k=0;k<BINS && acc < half;k++) acc += h[k];
-        r[ch] = Math.min(2.5, Math.max(0.4, Math.exp((k - 1)/(BINS-1)*2*LR - LR)));
-      }
-      G[s] = [G[s+1][0]*r[0], G[s+1][1]*r[1], G[s+1][2]*r[2]];
+      if(cnt > 200){ y = median(hist[3]); for(ch=0; ch<3; ch++) r[ch] = median(hist[ch]) - y; }
+      Y[s] = Y[s+1] + y;
+      C[s] = [C[s+1][0] + r[0], C[s+1][1] + r[1], C[s+1][2] + r[2]];
     }
-    return G;
+    function mid(arr){ arr = arr.slice().sort(function(p, q){ return p - q; }); return arr[(arr.length - 1) >> 1]; }
+    var ym = mid(Y), cm = [0, 1, 2].map(function(ch){ return mid(C.map(function(c){ return c[ch]; })); });
+    return Y.map(function(yv, s){
+      return [0, 1, 2].map(function(ch){
+        var c = Math.max(-COLOUR_CAP, Math.min(COLOUR_CAP, C[s][ch] - cm[ch]));
+        return Math.min(2.5, Math.max(0.4, Math.exp(yv - ym + c)));
+      });
+    });
   }
   // applies gains (and optionally black & white) to a canvas in place
   function adjust(canvas, gain, gray){
