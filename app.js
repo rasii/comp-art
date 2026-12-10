@@ -1048,6 +1048,7 @@
   function pickReference(how){ refForNew = how || false; refInput.click(); }
   refInput.addEventListener("cancel", function(){ refForNew = false; });
   addRefBtn.addEventListener("click", function(){ pickReference(false); });
+  $("refReplaceBtn").addEventListener("click", function(){ if(state.ref) pickReference("replace"); });
   changeRefBtn.addEventListener("click", function(){
     var n = Progress.count();
     if(!n && !state.aligned){ pickReference(false); return; }
