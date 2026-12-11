@@ -237,6 +237,10 @@ input[type=file]{ display:none; }
    and back is a fade, not a redraw (Safari otherwise drops an invisible
    image and has to decode and repaint it at full size when zoomed in) */
 #compareCur{ will-change: opacity; }
+/* the reference under it too: on an iPhone, Safari otherwise skips drawing
+   it while it's covered and has to decode and redraw it, zoomed in, the
+   moment a peek shows it */
+#compareRef{ will-change: opacity; }
 #compareFrame{ touch-action: none; cursor: pointer; -webkit-user-select: none; user-select: none; }
 #compareFrame.adjusting{ cursor: move; outline: 2px solid var(--sienna); outline-offset: -2px; }
 .side-frame{ touch-action: none; cursor: crosshair; -webkit-user-select: none; user-select: none; }

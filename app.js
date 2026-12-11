@@ -1642,16 +1642,21 @@
                   { src: cmp ? compareCur : sideCur, du: off.u, dv: off.v });
   }
 
-  // compare frame: hold to peek + read; drag to reposition when adjusting
+  // compare frame: hold to peek + read; drag to reposition when adjusting.
+  // Peeking only hides the painting (no full render): both pictures are
+  // layers of their own, so it's a switch, not a redraw.
   var posDrag = null;
+  function setPeek(on){
+    state.peeking = on;
+    compareCur.style.opacity = on ? "0" : String(state.opacity/100);
+  }
   attachGestures(compareFrame, compareZoom, {
     start: function(e){
       if(!state.aligned) return;
       if(state.adjusting){
         posDrag = { x: e.clientX, y: e.clientY, u0: state.offU, v0: state.offV };
       } else {
-        state.peeking = true;
-        render();
+        setPeek(true);
         readAt(e, compareFrame, compareView);
       }
     },
@@ -1668,12 +1673,12 @@
     end: function(){
       hideReadLoupe();
       if(posDrag){ posDrag = null; persistMeta(); if(lookNow() === "off") render(); }
-      if(state.peeking){ state.peeking = false; render(); }
+      if(state.peeking) setPeek(false);
     },
     cancel: function(){
       hideReadLoupe();
       posDrag = null;
-      if(state.peeking){ state.peeking = false; render(); }
+      if(state.peeking) setPeek(false);
     }
   }, render);
 
