@@ -1,6 +1,7 @@
 (function(){
   "use strict";
 
+  var PEEK_OPACITY = "0.002"; // the painting while peeking: unseen, but still drawn (see setPeek)
   var WORK_DIM = 3000;     // long edge of the working reference and of the aligned output
   var SRC_MAX  = 3000;     // long edge kept for the raw painting photo (perspective source)
   var VIEW_MAX_ZOOM = 10;  // pinch-zoom limit on the compare / side-by-side / block-in views...
@@ -304,7 +305,7 @@
       if(m === "side") layoutSide();
     }
     if(opacitySlider.value != state.opacity) opacitySlider.value = state.opacity;
-    compareCur.style.opacity = state.peeking ? "0" : String(state.opacity/100);
+    compareCur.style.opacity = state.peeking ? PEEK_OPACITY : String(state.opacity/100);
     adjustSwitch.classList.toggle("on", state.adjusting);
     compareFrame.classList.toggle("adjusting", state.adjusting);
     show(resetPosBtn, state.adjusting || state.offU !== 0 || state.offV !== 0);
@@ -1684,9 +1685,12 @@
   // Peeking only hides the painting (no full render): both pictures are
   // layers of their own, so it's a switch, not a redraw.
   var posDrag = null, peekRead = 0, peekEvt = null;
+  // Peeking leaves the painting a hair above invisible, not at 0: at 0,
+  // Safari lets go of the zoomed-in painting's drawing and redraws it all
+  // when it comes back, which on an iPhone at full zoom could crash the page.
   function setPeek(on){
     state.peeking = on;
-    compareCur.style.opacity = on ? "0" : String(state.opacity/100);
+    compareCur.style.opacity = on ? PEEK_OPACITY : String(state.opacity/100);
   }
   attachGestures(compareFrame, compareZoom, {
     start: function(e){

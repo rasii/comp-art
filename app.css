@@ -237,10 +237,6 @@ input[type=file]{ display:none; }
    and back is a fade, not a redraw (Safari otherwise drops an invisible
    image and has to decode and repaint it at full size when zoomed in) */
 #compareCur{ will-change: opacity; }
-/* the reference under it too: on an iPhone, Safari otherwise skips drawing
-   it while it's covered and has to decode and redraw it, zoomed in, the
-   moment a peek shows it */
-#compareRef{ will-change: opacity; }
 #compareFrame{ touch-action: none; cursor: pointer; -webkit-user-select: none; user-select: none; }
 #compareFrame.adjusting{ cursor: move; outline: 2px solid var(--sienna); outline-offset: -2px; }
 .side-frame{ touch-action: none; cursor: crosshair; -webkit-user-select: none; user-select: none; }
@@ -430,7 +426,6 @@ body.full main{ padding:0; gap:0; max-width:none; }
 body.full main > section, body.full .step{ gap:0; }
 body.full .fit{ min-height:0; }
 body.full .fit.fit-pad{ padding:0; }
-body.full .full-btn{ top: calc(8px + env(safe-area-inset-top, 0px)); }
 .full-bar{ display:none; }
 
 /* ---------- the View menu: its button beside full screen, the label of what's on, the menu ---------- */
@@ -447,7 +442,6 @@ body.full .full-btn{ top: calc(8px + env(safe-area-inset-top, 0px)); }
 .src-switch[hidden]{ display:none; }
 .src-switch button{ font: inherit; font-size:13px; font-weight:500; color: var(--ink-dim); background:transparent; border:none; border-radius:16px; padding:0 12px; }
 .src-switch button.on{ background: var(--panel-2); color: var(--ink); }
-body.full .src-switch{ top: calc(8px + env(safe-area-inset-top, 0px)); }
 @media (max-width: 600px){ .src-long{ display:none; } }
 .example-row{ flex-wrap:wrap; gap:8px; }
 .full-btn.on{ color: var(--sienna); border-color: var(--sienna); }
@@ -480,8 +474,6 @@ body.full .src-switch{ top: calc(8px + env(safe-area-inset-top, 0px)); }
 .view-looks button.on{ color: var(--sienna); border-color: var(--sienna); }
 .view-looks button[hidden]{ display:none; }
 .view-menu .seg{ min-width:130px; }
-body.full .view-chip{ top: calc(8px + env(safe-area-inset-top, 0px)); }
-body.full .view-menu{ top: calc(54px + env(safe-area-inset-top, 0px)); }
 body.full .full-bar{
   display:flex; flex-direction:column; gap:8px;
   position:fixed; z-index:30; left:50%; transform: translateX(-50%);
