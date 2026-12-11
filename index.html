@@ -372,6 +372,11 @@
 <button class="full-btn view-btn" id="viewBtn" title="View" aria-label="View: black &amp; white, values, squint, where it's off, mirror" aria-haspopup="true" aria-expanded="false" hidden>
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>
 </button>
+<!-- Overlay ⇄ Side by side, beside the View button in Compare -->
+<button class="full-btn cmp-swap-btn" id="cmpSwapBtn" title="Side by side" aria-label="Side by side" hidden>
+  <svg class="swap-to-side" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="2.5" y="6" width="8.5" height="12" rx="1"/><rect x="13" y="6" width="8.5" height="12" rx="1"/></svg>
+  <svg class="swap-to-overlay" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3" y="4" width="12" height="12" rx="1"/><rect x="9" y="8" width="12" height="12" rx="1"/></svg>
+</button>
 <div class="view-chip" id="viewChip" hidden>
   <button class="view-chip-open" id="viewChipOpen" title="View options"><span id="viewChipText"></span><span class="view-legend" id="viewLegend"></span></button>
   <button class="view-chip-x" id="viewChipX" title="Back to normal" aria-label="Back to normal">✕</button>

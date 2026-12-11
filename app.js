@@ -508,6 +508,7 @@
   // Progress and its exports to black & white). Values and where it's off
   // are pictures made from the reference and the painting, shown in their
   // place; squint is a blur. Colour readings still read the real colours.
+  var cmpSwapBtn = $("cmpSwapBtn");
   var viewBtn = $("viewBtn"), viewChip = $("viewChip"), viewChipOpen = $("viewChipOpen"), viewChipText = $("viewChipText");
   var viewLegend = $("viewLegend"), viewChipX = $("viewChipX"), viewMenu = $("viewMenu"), viewLooks = $("viewLooks");
   var valuesRow = $("valuesRow"), valuesSeg = $("valuesSeg"), offRow = $("offRow"), offSeg = $("offSeg"), mirrorSwitch = $("mirrorSwitch");
@@ -530,6 +531,15 @@
     var pic = LOOKS[m] && FULL_PICTURE[m] ? $(FULL_PICTURE[m]) : null;
     var fit = pic && (pic.classList.contains("fit") ? pic : pic.closest(".fit"));
     viewBtn.hidden = !fit;
+    var swap = !!fit && (m === "compare" || m === "side");
+    cmpSwapBtn.hidden = !swap;
+    viewChip.classList.toggle("shift", swap);
+    if(swap){
+      if(cmpSwapBtn.parentElement !== fit) fit.appendChild(cmpSwapBtn);
+      cmpSwapBtn.classList.toggle("in-side", m === "side");
+      cmpSwapBtn.title = m === "side" ? "Overlay" : "Side by side";
+      cmpSwapBtn.setAttribute("aria-label", cmpSwapBtn.title);
+    }
     if(!fit){ closeViewMenu(); viewChip.hidden = true; stageChip.hidden = true; srcSwitch.hidden = true; return; }
     [viewBtn, viewChip, viewMenu].forEach(function(el){ if(el.parentElement !== fit) fit.appendChild(el); });
     renderSrcSwitch(m, fit);
@@ -1017,6 +1027,28 @@
     var b = e.target.closest("button[data-mode]");
     if(!b || b.disabled) return;
     setMode(b.dataset.mode === "compare" ? state.cmpView : b.dataset.mode);
+  });
+  // Overlay ⇄ Side by side from the button over the picture (full screen
+  // too). Zoomed in, the other view opens on the same spot with its detail
+  // at the same size.
+  cmpSwapBtn.addEventListener("click", function(){
+    var from = state.mode;
+    if(from !== "compare" && from !== "side") return;
+    var to = from === "compare" ? "side" : "compare";
+    var fz = from === "compare" ? compareZoom : sideZoom, ff = from === "compare" ? compareFrame : sideRefFrame;
+    var tz = to === "compare" ? compareZoom : sideZoom, tf = to === "compare" ? compareFrame : sideRefFrame;
+    var c = imageRect(ff), W = ff.clientWidth, H = ff.clientHeight, zoomed = fz.z > 1 && W && H;
+    var u = zoomed ? ((0.5 - fz.pu)/fz.z - c.x)/c.w : 0, v = zoomed ? ((0.5 - fz.pv)/fz.z - c.y)/c.h : 0;
+    var px = zoomed ? fz.z*c.w*W : 0;
+    setMode(to);
+    if(!zoomed){ tz.reset(); tz.apply(); render(); return; }
+    var c2 = imageRect(tf), W2 = tf.clientWidth;
+    if(!W2) return;
+    tz.z = px/(c2.w*W2);
+    tz.pu = 0.5 - tz.z*(c2.x + u*c2.w);
+    tz.pv = 0.5 - tz.z*(c2.y + v*c2.h);
+    tz.clampPan(); tz.apply();
+    render();
   });
   cmpSeg.addEventListener("click", function(e){
     var b = e.target.closest("button[data-view]");
@@ -1574,8 +1606,13 @@
     // inside the loupe is drawn: zoomed in, the whole picture at loupe
     // scale is tens of thousands of pixels across, which Safari's canvas
     // is slow to resample even though nearly all of it is clipped away.
+    // Drawn from the picture's own canvas when there is one, not the <img>:
+    // Safari may have to decode a large image again to draw it, which held
+    // up the painting coming back after a quick tap.
     function place(s, alpha){
-      var el = s && s.src, w = el && (el.naturalWidth || el.width), h = el && (el.naturalHeight || el.height);
+      var el = s && s.src;
+      if(el && el._im && el._im.canvas) el = el._im.canvas;
+      var w = el && (el.naturalWidth || el.width), h = el && (el.naturalHeight || el.height);
       if(!w || !h) return;
       var ox = R - (u - (s.du || 0))*sw, oy = R - (v - (s.dv || 0))*sh;   // where the picture's corner falls
       var x0 = clamp(-ox*w/sw, 0, w), x1 = clamp((D - ox)*w/sw, 0, w);
@@ -1619,7 +1656,7 @@
 
   // Reads both images at the same spot under the pointer (the painting is
   // drawn shifted by the position offset, so it's sampled shifted back).
-  function readAt(e, frame, view){
+  function readAt(e, frame, view, noLoupe){
     if(!state.ref || !state.aligned) return;
     var vr = view.getBoundingClientRect(), c = imageRect(frame);
     if(!vr.width || !vr.height) return;            // not laid out (hidden)
@@ -1637,6 +1674,7 @@
     state.reading = { u: u, v: v, pointerType: e.pointerType, patch: 2*rr + 1, r: readColour(refLin), p: curLin ? readColour(curLin) : null,
                       intensity: refIntensityOn() ? (state.shapes.chroma/100).toFixed(2).replace(/0$/, "") : null };
     renderReading();
+    if(noLoupe) return;
     var cmp = view === compareView;
     showReadLoupe(e, view, frame, u, v, 2*rr + 1, { src: cmp ? compareRef : sideRef },
                   { src: cmp ? compareCur : sideCur, du: off.u, dv: off.v });
@@ -1645,7 +1683,7 @@
   // compare frame: hold to peek + read; drag to reposition when adjusting.
   // Peeking only hides the painting (no full render): both pictures are
   // layers of their own, so it's a switch, not a redraw.
-  var posDrag = null;
+  var posDrag = null, peekRead = 0, peekEvt = null;
   function setPeek(on){
     state.peeking = on;
     compareCur.style.opacity = on ? "0" : String(state.opacity/100);
@@ -1656,8 +1694,13 @@
       if(state.adjusting){
         posDrag = { x: e.clientX, y: e.clientY, u0: state.offU, v0: state.offV };
       } else {
+        // the painting goes at once; the reading and loupe on the next
+        // frame (a quick tap that's already let go: the reading only, once
+        // the painting is back)
         setPeek(true);
-        readAt(e, compareFrame, compareView);
+        cancelAnimationFrame(peekRead);
+        peekEvt = { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType };
+        peekRead = requestAnimationFrame(function(){ peekRead = 0; if(state.peeking) readAt(e, compareFrame, compareView); });
       }
     },
     move: function(e){
@@ -1671,16 +1714,40 @@
       }
     },
     end: function(){
+      var quick = !!peekRead;
+      cancelAnimationFrame(peekRead); peekRead = 0;
       hideReadLoupe();
       if(posDrag){ posDrag = null; persistMeta(); if(lookNow() === "off") render(); }
       if(state.peeking) setPeek(false);
+      if(quick && peekEvt) readAt(peekEvt, compareFrame, compareView, true);
     },
     cancel: function(){
+      cancelAnimationFrame(peekRead); peekRead = 0;
       hideReadLoupe();
       posDrag = null;
       if(state.peeking) setPeek(false);
     }
   }, render);
+
+  // A touch or click off the picture (elsewhere on the page, or the frame's
+  // border around the picture) puts the colour reading away. Not the reading
+  // card itself (its Mix button) or a dialog over the page.
+  document.addEventListener("pointerdown", function(e){
+    if(!state.reading || (state.mode !== "compare" && state.mode !== "side")) return;
+    var t = e.target;
+    if(colorCard.contains(t) || (t.closest && t.closest(".modal"))) return;
+    var frames = [[compareFrame, compareView], [sideRefFrame, sideRefView], [sideCurFrame, sideCurView]];
+    for(var i = 0; i < frames.length; i++){
+      if(!frames[i][0].contains(t)) continue;
+      var vr = frames[i][1].getBoundingClientRect(), c = imageRect(frames[i][0]);
+      var u = ((e.clientX - vr.left)/vr.width - c.x)/c.w, v = ((e.clientY - vr.top)/vr.height - c.y)/c.h;
+      if(u >= 0 && u < 1 && v >= 0 && v < 1) return;     // on the picture: a new reading
+      break;
+    }
+    state.reading = null;
+    hideReadLoupe();
+    renderReading();
+  }, true);
 
   // Side by side: the two frames go in a row or stacked, whichever lets
   // them be bigger in the space available for the photo's shape.
