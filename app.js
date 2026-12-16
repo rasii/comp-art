@@ -4,10 +4,9 @@
   var PEEK_OPACITY = "0.002"; // the painting while peeking: unseen, but still drawn (see setPeek)
   var WORK_DIM = 3000;     // long edge of the working reference and of the aligned output
   var SRC_MAX  = 3000;     // long edge kept for the raw painting photo (perspective source)
-  var VIEW_MAX_ZOOM = 10;  // pinch-zoom limit on the compare / side-by-side / block-in views...
+  var VIEW_MAX_ZOOM = 10;  // pinch-zoom limit on the align / compare / side-by-side / block-in views...
   var MAX_SCREEN_PX = 6;   // ...or less: zoomed until a photo pixel covers this many screen pixels (more
                            // shows no more detail, and on an iPad in full screen costs a lot of memory)
-  var PIN_MAX_ZOOM = 5;    // pinch-zoom limit on the align stage
   var OFF_MAX = 0.5;       // the painting can be shifted up to half the frame
   var LEGACY_KEY = "sightsize_v1"; // old localStorage save, migrated on first run
 
@@ -74,6 +73,7 @@
   var pinStage = $("pinStage"), pinView = $("pinView"), pinInner = $("pinInner"), pinRefImg = $("pinRefImg"), pinImg = $("pinImg");
   var pinPoly = $("pinPoly"), loupe = $("loupe");
   var handles = [$("handle0"), $("handle1"), $("handle2"), $("handle3")];
+  var cornerSeg = $("cornerSeg"), cornerBtns = [].slice.call(cornerSeg.querySelectorAll("button"));
   var pinOpacitySlider = $("pinOpacitySlider");
   var findEdgesBtn = $("findEdgesBtn"), zoomFitBtn = $("zoomFitBtn"), resetAlignBtn = $("resetAlignBtn"), retakeBtn = $("retakeBtn");
   var confirmAlignBtn = $("confirmAlignBtn"), confirmAlignHTML = confirmAlignBtn.innerHTML;
@@ -282,11 +282,13 @@
       showRef(pinRefImg);
       pinStage.style.setProperty("--ar", state.photo.w + " / " + state.photo.h);
       pinImg.style.opacity = String(state.pinOpacity/100);
+      pinRefImg.style.visibility = state.pinOpacity < 100 ? "" : "hidden";   // unseen under the photo: nothing to draw when zoomed in
       if(pinOpacitySlider.value != state.pinOpacity) pinOpacitySlider.value = state.pinOpacity;
       zoomFitBtn.textContent = pinZoom.z > 1 ? "Show whole photo" : "Zoom to painting";
       findEdgesBtn.disabled = state.detecting;
       findEdgesBtn.textContent = state.detecting ? "Finding…" : "Find edges";
       handles.forEach(function(h, i){ h.classList.toggle("unsure", !!state.cornerSure && !state.cornerSure[i]); });
+      cornerBtns.forEach(function(b, i){ b.classList.toggle("on", i === pinCorner); });
       pinZoom.apply();
       if(m === "align") layoutHandles();
     }
@@ -917,7 +919,11 @@
     zm.snapshot = function(mid, dist){ return { z0: zm.z, pu0: zm.pu, pv0: zm.pv, mid0: mid, d0: dist }; };
     return zm;
   }
-  var pinZoom = makeZoom([pinView], PIN_MAX_ZOOM);
+  var pinZoom = makeZoom([pinView], function(){
+    var shown = Math.max(pinStage.clientWidth, pinStage.clientHeight)*(window.devicePixelRatio || 1);
+    if(!state.photo || !shown) return VIEW_MAX_ZOOM;
+    return clamp(MAX_SCREEN_PX*Math.max(state.photo.w, state.photo.h)/shown, 5, VIEW_MAX_ZOOM);
+  });
   // the zoom limit for a frame: VIEW_MAX_ZOOM, or where a reference pixel
   // covers MAX_SCREEN_PX screen pixels if that comes sooner (but at least 2×)
   function viewMaxZoom(frame){
@@ -1214,7 +1220,7 @@
     state.corners = corners ? corners.map(copyPt) : sameShape ? last.pts.map(copyPt) : defaultCorners();
     state.cornerSure = null;
     state.pinOpacity = 100;
-    pinZoom.reset();
+    resetPinView();
     return !corners && sameShape; // corners were reused from the last alignment
   }
   function copyPt(p){ return { u: p.u, v: p.v }; }
@@ -1248,9 +1254,13 @@
     if(!state.corners) return;
     var pts = state.corners.map(function(p){ return (p.u*100) + "," + (p.v*100); }).join(" ");
     pinPoly.setAttribute("points", pts);
+    pinPoly.style.strokeWidth = 2/pinZoom.z + "px";   // the same width on screen at any zoom
     layoutRefOverlay();
+    var sw = pinStage.clientWidth, sh = pinStage.clientHeight;
     handles.forEach(function(h, i){
       var pos = cornerStagePos(i);
+      // zoomed in, a corner outside the stage would land on the controls
+      h.style.display = i === activeHandle || (pos.x > -16 && pos.y > -16 && pos.x < sw + 16 && pos.y < sh + 16) ? "" : "none";
       h.style.left = pos.x + "px";
       h.style.top  = pos.y + "px";
     });
@@ -1261,11 +1271,12 @@
   // or back out to the whole photo if already zoomed.
   function zoomToPainting(){
     if(!state.corners) return;
+    pinCorner = null;
     var us = state.corners.map(function(p){ return p.u; }), vs = state.corners.map(function(p){ return p.v; });
     var u0 = Math.min.apply(null, us), u1 = Math.max.apply(null, us);
     var v0 = Math.min.apply(null, vs), v1 = Math.max.apply(null, vs);
     var bw = Math.max(0.02, u1 - u0), bh = Math.max(0.02, v1 - v0);
-    var z = clamp(Math.min(0.84/bw, 0.84/bh), 1, PIN_MAX_ZOOM);
+    var z = clamp(Math.min(0.84/bw, 0.84/bh), 1, 5);
     if(z <= 1.02){ pinZoom.reset(); }
     else {
       pinZoom.z = z;
@@ -1276,7 +1287,52 @@
     render();
   }
   function toggleZoomToPainting(){
-    if(pinZoom.z > 1){ pinZoom.reset(); render(); } else zoomToPainting();
+    if(pinZoom.z > 1){ resetPinView(); render(); } else zoomToPainting();
+  }
+  function resetPinView(){ pinZoom.reset(); pinCorner = null; }
+
+  // The corner last picked, with its button or by dragging its point: its
+  // button is lit, and the arrow keys move it.
+  var pinCorner = null;
+  // Jumps all the way in on a corner, to place it exactly.
+  function zoomToCorner(i){
+    if(!state.photo || !state.corners) return;
+    pinCorner = i;
+    pinZoom.z = VIEW_MAX_ZOOM;
+    pinZoom.clampPan();                            // brings z down to the limit
+    pinZoom.pu = 0.5 - state.corners[i].u*pinZoom.z;
+    pinZoom.pv = 0.5 - state.corners[i].v*pinZoom.z;
+    pinZoom.clampPan();
+    hideLoupe();
+    pinStage.focus({ preventScroll: true });
+    render();
+  }
+  cornerBtns.forEach(function(b, i){ b.addEventListener("click", function(){ zoomToCorner(i); }); });
+  // arrow keys: one photo pixel at a time (Shift: ten)
+  var loupeTimer = null;
+  pinStage.addEventListener("keydown", function(e){
+    var d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], i = pinCorner;
+    if(!d || i === null || activeHandle !== null || !state.corners || !state.photo || state.photo.released || state.busy) return;
+    e.preventDefault(); e.stopPropagation();
+    var n = e.shiftKey ? 10 : 1, p = state.corners[i];
+    placeCorner(i, p.u + d[0]*n/state.photo.w, p.v + d[1]*n/state.photo.h);
+    var pos = cornerStagePos(i);
+    if(pinZoom.z > 1 && (pos.x < 0 || pos.y < 0 || pos.x > pinStage.clientWidth || pos.y > pinStage.clientHeight)){
+      pinZoom.pu = 0.5 - state.corners[i].u*pinZoom.z;
+      pinZoom.pv = 0.5 - state.corners[i].v*pinZoom.z;
+      pinZoom.clampPan(); pinZoom.apply(); layoutHandles();
+    }
+    drawLoupe(i);
+    clearTimeout(loupeTimer);
+    loupeTimer = setTimeout(function(){ if(activeHandle === null) hideLoupe(); persistMeta(); }, 1200);
+  });
+  // A corner placed by hand: wins over any detection in progress.
+  function placeCorner(i, u, v){
+    dragGen++;
+    if(state.cornerSure) state.cornerSure[i] = true;
+    handles[i].classList.remove("unsure");
+    state.corners[i] = { u: clamp(u, 0, 1), v: clamp(v, 0, 1) };
+    layoutHandles();
   }
 
   // Magnifier: the photo around the held corner at 3x what's on screen,
@@ -1341,27 +1397,27 @@
     ].join(",") + ")";
   }
 
-  var activeHandle = null;
+  // Dragging moves the point by as much as the finger moves, wherever on
+  // the ring it was grabbed, so a touch alone doesn't shift it.
+  var activeHandle = null, dragFrom = null;
   handles.forEach(function(h, i){
     h.addEventListener("pointerdown", function(e){
       e.preventDefault(); e.stopPropagation();
-      activeHandle = i;
-      dragGen++;                                   // hand placement wins over any detection in progress
-      if(state.cornerSure) state.cornerSure[i] = true;
-      h.classList.remove("unsure");
+      if(activeHandle !== null) return;            // a second finger
+      activeHandle = pinCorner = i;
+      dragFrom = { id: e.pointerId, x: e.clientX, y: e.clientY, u: state.corners[i].u, v: state.corners[i].v };
+      placeCorner(i, dragFrom.u, dragFrom.v);
+      cornerBtns.forEach(function(b, j){ b.classList.toggle("on", j === i); });
       capturePointer(h, e);
+      pinStage.focus({ preventScroll: true });
       drawLoupe(i);
     });
     h.addEventListener("pointermove", function(e){
-      if(activeHandle !== i) return;
+      if(activeHandle !== i || e.pointerId !== dragFrom.id) return;
       var rect = pinInner.getBoundingClientRect();
-      state.corners[i] = {
-        u: clamp((e.clientX - rect.left) / rect.width, 0, 1),
-        v: clamp((e.clientY - rect.top) / rect.height, 0, 1)
-      };
-      layoutHandles();
+      placeCorner(i, dragFrom.u + (e.clientX - dragFrom.x)/rect.width, dragFrom.v + (e.clientY - dragFrom.y)/rect.height);
     });
-    function release(){ if(activeHandle === i){ activeHandle = null; hideLoupe(); persistMeta(); } }
+    function release(e){ if(activeHandle === i && e.pointerId === dragFrom.id){ activeHandle = null; hideLoupe(); persistMeta(); } }
     h.addEventListener("pointerup", release);
     h.addEventListener("pointercancel", release);
   });
@@ -1379,7 +1435,7 @@
     dragGen++;
     state.corners = defaultCorners();
     state.cornerSure = null;
-    pinZoom.reset();
+    resetPinView();
     render();
     persistMeta();
   });
@@ -3304,7 +3360,7 @@
     state.offU = 0; state.offV = 0; state.adjusting = false; state.opacityBeforeAdjust = null;
     if(stageView){ dropImage(stageView.im); stageView = null; }
     state.reading = null; state.peeking = false; state.mode = "align";
-    pinZoom.reset(); compareZoom.reset(); sideZoom.reset();
+    resetPinView(); compareZoom.reset(); sideZoom.reset();
   }
   // opens a project: what can be done at once is done at once (so a file
   // picker can still open from the same tap), the stored data follows

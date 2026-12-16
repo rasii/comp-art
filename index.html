@@ -53,7 +53,7 @@
     <!-- step 2: corner-pin alignment -->
     <div class="step" id="alignStageWrap" style="display:none;">
       <div class="fit fit-pad">
-        <div class="pin-stage fitted" id="pinStage">
+        <div class="pin-stage fitted" id="pinStage" tabindex="-1">
           <div class="pin-clip">
             <div class="pin-view" id="pinView">
               <div class="pin-inner" id="pinInner">
@@ -80,6 +80,15 @@
             <input type="range" id="pinOpacitySlider" min="0" max="100" value="100" aria-label="Photo opacity">
           </div>
 
+          <div class="ctrl-row corner-row">
+            <div class="ctrl-label">Zoom to corner</div>
+            <div class="seg" id="cornerSeg" role="group" aria-label="Zoom to a corner">
+              <button title="Zoom to the top left corner" aria-label="Zoom to the top left corner"><svg viewBox="0 0 24 24"><path d="M18 18 6 6M6 14V6h8"/></svg></button>
+              <button title="Zoom to the top right corner" aria-label="Zoom to the top right corner"><svg viewBox="0 0 24 24"><path d="M6 18 18 6M10 6h8v8"/></svg></button>
+              <button title="Zoom to the bottom right corner" aria-label="Zoom to the bottom right corner"><svg viewBox="0 0 24 24"><path d="M6 6 18 18M18 10v8h-8"/></svg></button>
+              <button title="Zoom to the bottom left corner" aria-label="Zoom to the bottom left corner"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 10v8h8"/></svg></button>
+            </div>
+          </div>
           <div class="row stretch">
             <button class="btn small" id="findEdgesBtn">Find edges</button>
             <button class="btn small" id="zoomFitBtn">Zoom to painting</button>
@@ -535,6 +544,7 @@
         <summary>Lining up your painting</summary>
         <p>After you photograph your painting, Comp-Art looks for the canvas and puts a point on each corner. Check them: drag any point that's off. While you drag, a magnifier shows the spot so you can place it exactly. Double-tap to zoom in on the painting.</p>
         <ul>
+          <li><b>Zoom to corner</b>: the four arrows jump right in on each corner. Drag anywhere on the ring to move the point. With a keyboard, the arrow keys move the last corner you picked one pixel at a time (Shift for ten). <i>Show whole photo</i> or a double-tap goes back out.</li>
           <li><b>Photo opacity</b> fades your photo so you can see the reference behind it.</li>
           <li><b>Find edges</b> looks for the canvas edges again. <b>Reset</b> puts the points back. <b>Retake photo</b> starts over.</li>
           <li><b>Align &amp; continue</b> straightens the photo to match the reference and opens Compare.</li>
