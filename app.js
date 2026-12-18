@@ -2960,8 +2960,8 @@
     stopPlay();
     prepareProgressFiles();
     var n = Progress.count();
-    var how = (progEven && n > 1 ? ", with the lighting evened out" : "") + (state.grayscale ? ", in black & white" : "");
-    exportNote.textContent = n + (n === 1 ? " stage" : " stages") + how + "." + (refNote() ? " " + refNote() : "");
+    exportNote.textContent = n + (n === 1 ? " stage" : " stages") + (state.grayscale ? ", in black & white" : "") + "." +
+      (progEven && n > 1 ? " The timelapse and contact sheet have the lighting evened out; saved images are as taken." : "") + (refNote() ? " " + refNote() : "");
     var p = Projects.active();
     progHeaderIn.value = p ? p.name : "";
     renderHeaderOption();
@@ -2993,8 +2993,9 @@
     // let the dialog draw before the work of making the images
     requestAnimationFrame(function(){ setTimeout(function(){
       if(seq !== stageSeq) return;
-      Promise.all([progEven && items.length > 1 ? ensureGains() : null, Progress.blob(it.id), header ? headerFont() : null]).then(function(r){
-        var G = r[0] ? r[0][i] : null, blob = r[1];
+      // the photo as taken: the lighting isn't evened out on a stage saved on its own
+      Promise.all([null, Progress.blob(it.id), header ? headerFont() : null]).then(function(r){
+        var G = null, blob = r[1];
         if(!blob) throw new Error("missing");
         return decodeBlob(blob).then(function(img){
           if(seq !== stageSeq) throw new Error("closed");

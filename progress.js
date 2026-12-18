@@ -113,8 +113,8 @@ window.Progress = (function(){
   // Between two neighbouring stages most of the painting is unchanged, so
   // the typical (median) ratio of their pixels is the change in lighting,
   // not in paint: for brightness, and for each colour against it. The
-  // ratios are chained along the stages, then centred on the typical stage
-  // (so the history isn't brightened or tinted to match one photo), and the
+  // ratios are chained back from the latest stage, which stays as it was
+  // taken (usually the best photo, often of the finished painting); the
   // colour part is kept within ±10% (so small errors can't build up into a
   // cast). smalls: same-size RGBA pixel arrays, one per stage, in order.
   var COLOUR_CAP = 0.1;
@@ -147,12 +147,11 @@ window.Progress = (function(){
       Y[s] = Y[s+1] + y;
       C[s] = [C[s+1][0] + r[0], C[s+1][1] + r[1], C[s+1][2] + r[2]];
     }
-    function mid(arr){ arr = arr.slice().sort(function(p, q){ return p - q; }); return arr[(arr.length - 1) >> 1]; }
-    var ym = mid(Y), cm = [0, 1, 2].map(function(ch){ return mid(C.map(function(c){ return c[ch]; })); });
     return Y.map(function(yv, s){
+      if(s === n - 1) return [1, 1, 1];
       return [0, 1, 2].map(function(ch){
-        var c = Math.max(-COLOUR_CAP, Math.min(COLOUR_CAP, C[s][ch] - cm[ch]));
-        return Math.min(2.5, Math.max(0.4, Math.exp(yv - ym + c)));
+        var c = Math.max(-COLOUR_CAP, Math.min(COLOUR_CAP, C[s][ch]));
+        return Math.min(2.5, Math.max(0.4, Math.exp(yv + c)));
       });
     });
   }
