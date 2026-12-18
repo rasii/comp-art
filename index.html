@@ -386,6 +386,9 @@
   <svg class="swap-to-side" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="2.5" y="6" width="8.5" height="12" rx="1"/><rect x="13" y="6" width="8.5" height="12" rx="1"/></svg>
   <svg class="swap-to-overlay" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3" y="4" width="12" height="12" rx="1"/><rect x="9" y="8" width="12" height="12" rx="1"/></svg>
 </button>
+<button class="full-btn actual-btn" id="actualBtn" title="Actual size" aria-label="Actual size" hidden>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><rect x="2.5" y="8" width="19" height="8" rx="1"/><path d="M6.5 8v3M10 8v2M13.5 8v3M17 8v2"/></svg>
+</button>
 <div class="view-chip" id="viewChip" hidden>
   <button class="view-chip-open" id="viewChipOpen" title="View options"><span id="viewChipText"></span><span class="view-legend" id="viewLegend"></span></button>
   <button class="view-chip-x" id="viewChipX" title="Back to normal" aria-label="Back to normal">✕</button>
@@ -506,6 +509,41 @@
   </div>
 </div>
 
+<!-- actual size: the painting's size (the project's), and this screen's (the device's, measured with a card) -->
+<div class="modal" id="sizeModal" role="dialog" aria-modal="true" aria-labelledby="sizeTitle">
+  <div class="modal-box">
+    <p class="mix-title" id="sizeTitle">Actual size</p>
+    <p class="mix-note">The painting's size, to show it on the screen as big as it really is. It's kept with the project.</p>
+    <div class="row stretch size-row">
+      <label class="field"><span>Width</span><input type="number" id="sizeW" min="0" step="any" inputmode="decimal"></label>
+      <label class="field"><span>Height</span><input type="number" id="sizeH" min="0" step="any" inputmode="decimal"></label>
+    </div>
+    <div class="seg" id="sizeUnit"><button data-unit="in">inches</button><button data-unit="cm">cm</button></div>
+    <p class="mix-note" id="sizeNote" hidden></p>
+    <button class="btn full" id="sizeScreen">Measure this screen…</button>
+    <div class="row stretch">
+      <button class="btn" id="sizeCancel">Cancel</button>
+      <button class="btn primary" id="sizeOk">Save</button>
+    </div>
+  </div>
+</div>
+<div class="modal" id="screenModal" role="dialog" aria-modal="true" aria-labelledby="screenTitle">
+  <div class="modal-box screen-box">
+    <p class="mix-title" id="screenTitle">Measure this screen</p>
+    <p class="mix-note">Hold a credit card (or any bank or ID card, they're all the same size) flat on the screen over the outline. Change the size until the outline's outer edge matches the card. Each device is measured once, on its own.</p>
+    <div class="card-wrap"><div class="card-outline" id="cardOutline"></div></div>
+    <div class="row screen-row">
+      <button class="btn" id="screenLess" aria-label="Smaller">−</button>
+      <input type="range" id="screenSlider" min="60" max="260" step="0.5" aria-label="Outline size">
+      <button class="btn" id="screenMore" aria-label="Bigger">+</button>
+    </div>
+    <div class="row stretch">
+      <button class="btn" id="screenCancel">Cancel</button>
+      <button class="btn primary" id="screenOk">Save</button>
+    </div>
+  </div>
+</div>
+
 <!-- help: an overview first, then a section per part of the app (opened to the tab you're on) -->
 <div class="modal help-modal" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
   <div class="modal-box help-box">
@@ -596,6 +634,7 @@
           <li><b>Mirror</b> flips the picture left to right. A fresh view shows drawing errors you've stopped seeing.</li>
         </ul>
         <p>Full screen (the corner button) shows only the picture, keeping the colour card and opacity on screen.</p>
+        <p><b>Actual size</b> (the ruler button, in Compare, Side by side and Block-in) shows the painting as big as it really is, so you can hold the screen up to the canvas and compare a passage at the same size. Drag to move around; tap the ruler again to see the whole picture. The first time, it asks for the painting's size (kept with the project) and has you measure the screen with a credit card (once on each device, as every screen is different). To change either, use <i>More › Actual size</i>.</p>
       </details>
 
       <details data-help="blocks">
@@ -715,6 +754,7 @@
   <div class="modal-box menu-box">
     <button class="btn full" id="menuProjects">Projects…</button>
     <button class="btn full" id="menuPalettes">Palettes…</button>
+    <button class="btn full" id="menuActual">Actual size…</button>
     <button class="btn full menu-sync" id="menuSync">Sync…<span id="menuSyncSub"></span></button>
     <p class="mix-note menu-about">Comp-Art <span id="versionLabel"></span> · <span id="menuWhere">your photos stay on this device.</span></p>
     <div class="row stretch"><button class="btn ghost" id="menuDone">Close</button></div>

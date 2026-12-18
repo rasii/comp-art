@@ -23,6 +23,7 @@
     detecting: false, // auto-detection running
     lastCorners: null, // {ar, pts} from the last alignment, reused for a same-shape photo
     pinOpacity: 100, // photo opacity on the align stage
+    paintSize: null, // the painting's real size, {w, h, unit: "in" | "cm"} (the project's, for actual size)
     offU: 0, offV: 0, // aligned painting shifted against the reference, fraction of the frame
     adjusting: false, // compare: drag moves the painting instead of peeking
     opacityBeforeAdjust: null,
@@ -225,7 +226,7 @@
   function persistMeta(){
     if(!PStore) return;
     Projects.touch(Projects.activeId());
-    PStore.set("meta", { v: 2, corners: state.corners, lastCorners: state.lastCorners, offU: state.offU, offV: state.offV, shapes: state.shapes, blocks: state.blocks, photoKey: state.photoKey, aligned: !!state.aligned, fromStage: !!state.fromStage, cmpView: state.cmpView, progEven: progEven, progRef: progRef, progSpeed: progSpeedIdx, progHeader: progHeader, progStarts: progStarts, progDur: progDur, useExample: !!state.useExample }).catch(storeFail);
+    PStore.set("meta", { v: 2, corners: state.corners, lastCorners: state.lastCorners, offU: state.offU, offV: state.offV, shapes: state.shapes, blocks: state.blocks, photoKey: state.photoKey, aligned: !!state.aligned, fromStage: !!state.fromStage, cmpView: state.cmpView, progEven: progEven, progRef: progRef, progSpeed: progSpeedIdx, progHeader: progHeader, progStarts: progStarts, progDur: progDur, useExample: !!state.useExample, paintSize: state.paintSize }).catch(storeFail);
     var a = alignRecord(), sa = JSON.stringify(a);
     if(alignLoaded !== null && sa !== alignLoaded){ alignLoaded = sa; PStore.set("align", a).catch(storeFail); }
   }
@@ -536,16 +537,18 @@
     viewBtn.hidden = !fit;
     var swap = !!fit && (m === "compare" || m === "side");
     cmpSwapBtn.hidden = !swap;
-    viewChip.classList.toggle("shift", swap);
+    viewChip.classList.toggle("shift", swap || !!ACTUAL[m]);
+    viewChip.classList.toggle("shift2", swap && !!ACTUAL[m]);
     if(swap){
       if(cmpSwapBtn.parentElement !== fit) fit.appendChild(cmpSwapBtn);
       cmpSwapBtn.classList.toggle("in-side", m === "side");
       cmpSwapBtn.title = m === "side" ? "Overlay" : "Side by side";
       cmpSwapBtn.setAttribute("aria-label", cmpSwapBtn.title);
     }
-    if(!fit){ closeViewMenu(); viewChip.hidden = true; stageChip.hidden = true; srcSwitch.hidden = true; return; }
+    if(!fit){ closeViewMenu(); viewChip.hidden = true; stageChip.hidden = true; srcSwitch.hidden = true; actualBtn.hidden = true; return; }
     [viewBtn, viewChip, viewMenu].forEach(function(el){ if(el.parentElement !== fit) fit.appendChild(el); });
     renderSrcSwitch(m, fit);
+    renderActual(m, fit);
     var look = lookNow(), here = looksHere(), mir = mirrorNow();
     var text = look === "normal" ? "" : LOOK_NAMES[look] + (look === "values" ? " · " + state.valueSteps : look === "squint" && state.squint < 100 ? " · " + state.squint + "%"
       : look === "off" && state.offSens !== 50 ? (state.offSens > 50 ? " · more sensitive" : " · less sensitive") : "");
@@ -882,13 +885,13 @@
   // maxZoom: a number, or a function giving it (worked out when used)
   function makeZoom(views, maxZoomOf, content){
     function maxZoom(){ return typeof maxZoomOf === "function" ? maxZoomOf() : maxZoomOf; }
-    var zm = { z: 1, pu: 0, pv: 0 };
+    var zm = { z: 1, pu: 0, pv: 0, minZ: 1 };   // minZ: below 1 only for actual size of a small painting
     function clampAxis(p, z, a, len){
       if(z*len <= 1) return 0.5 - z*(a + len/2);
       return clamp(p, 1 - z*(a + len), -z*a);
     }
     zm.clampPan = function(){
-      zm.z = clamp(zm.z, 1, maxZoom());
+      zm.z = clamp(zm.z, zm.minZ, maxZoom());
       var c = content ? content() : { x: 0, y: 0, w: 1, h: 1 };
       zm.pu = clampAxis(zm.pu, zm.z, c.x, c.w);
       zm.pv = clampAxis(zm.pv, zm.z, c.y, c.h);
@@ -897,10 +900,10 @@
       var t = (zm.z === 1 && !zm.pu && !zm.pv) ? "" : "translate(" + (zm.pu*100) + "%," + (zm.pv*100) + "%) scale(" + zm.z + ")";
       views.forEach(function(v){ if(v.style.transform !== t) v.style.transform = t; });
     };
-    zm.reset = function(){ zm.z = 1; zm.pu = 0; zm.pv = 0; };
+    zm.reset = function(){ zm.z = 1; zm.pu = 0; zm.pv = 0; zm.minZ = 1; };
     // zoom about a point (px, in the frame) by a factor
     zm.zoomAt = function(rect, x, y, factor){
-      var newZ = clamp(zm.z*factor, 1, maxZoom());
+      var newZ = clamp(zm.z*factor, zm.minZ, maxZoom());
       var cu = (x/rect.width - zm.pu)/zm.z, cv = (y/rect.height - zm.pv)/zm.z;
       zm.z = newZ;
       zm.pu = x/rect.width - cu*newZ;
@@ -909,7 +912,7 @@
     };
     // gesture from a start snapshot g to a new midpoint/distance
     zm.gesture = function(rect, g, mid, dist){
-      var newZ = (dist > 0 && g.d0 > 0) ? clamp(g.z0 * dist/g.d0, 1, maxZoom()) : zm.z;
+      var newZ = (dist > 0 && g.d0 > 0) ? clamp(g.z0 * dist/g.d0, zm.minZ, maxZoom()) : zm.z;
       var cu = (g.mid0.x/rect.width - g.pu0)/g.z0, cv = (g.mid0.y/rect.height - g.pv0)/g.z0;
       zm.z = newZ;
       zm.pu = mid.x/rect.width - cu*newZ;
@@ -929,8 +932,9 @@
   function viewMaxZoom(frame){
     return function(){
       var c = imageRect(frame), shown = Math.max(c.w*frame.clientWidth, c.h*frame.clientHeight)*(window.devicePixelRatio || 1);
-      if(!state.ref || !shown) return VIEW_MAX_ZOOM;
-      return clamp(MAX_SCREEN_PX*Math.max(state.ref.w, state.ref.h)/shown, 2, VIEW_MAX_ZOOM);
+      var actual = actualZoom(frame)*1.001;            // actual size always fits
+      if(!state.ref || !shown) return Math.max(VIEW_MAX_ZOOM, actual);
+      return Math.max(actual, clamp(MAX_SCREEN_PX*Math.max(state.ref.w, state.ref.h)/shown, 2, VIEW_MAX_ZOOM));
     };
   }
   var compareZoom = makeZoom([compareView], viewMaxZoom(compareFrame), function(){ return imageRect(compareFrame); });
@@ -1057,6 +1061,176 @@
     tz.clampPan(); tz.apply();
     render();
   });
+  // ---------------- actual size ----------------
+  // One inch on the screen is one inch on the canvas, in Compare, Side by
+  // side and Block-in. The painting's size is the project's (meta.paintSize,
+  // synced). How big an inch is on the screen is this device's own: a web
+  // page can't know it, so it's measured once against a credit card and
+  // kept in localStorage (not synced, as every screen differs), in device
+  // pixels, so the browser zoom on a PC doesn't throw it off.
+  var CARD_W = 85.6/25.4, CARD_H = 53.98/25.4, SCREEN_KEY = "compart_screen_ppi";
+  var ACTUAL = { compare: [compareZoom, compareFrame], side: [sideZoom, sideRefFrame], blocks: [shapesZoom, shapesFrame] };
+  var actualBtn = $("actualBtn");
+  var sizeModal = $("sizeModal"), sizeW = $("sizeW"), sizeH = $("sizeH"), sizeUnit = $("sizeUnit"), sizeNote = $("sizeNote");
+  var sizeScreen = $("sizeScreen"), sizeOk = $("sizeOk"), sizeCancel = $("sizeCancel"), menuActual = $("menuActual");
+  var screenModal = $("screenModal"), cardOutline = $("cardOutline"), screenSlider = $("screenSlider");
+  var screenLess = $("screenLess"), screenMore = $("screenMore"), screenOk = $("screenOk"), screenCancel = $("screenCancel");
+  var sizeUnitNow = "in", actualAfter = false;   // actualAfter: the dialogs were opened by the button, so go to actual size after
+  function validSize(s){
+    if(!s || typeof s !== "object") return null;
+    var w = Number(s.w), h = Number(s.h);
+    if(!(w > 0 && h > 0 && isFinite(w) && isFinite(h))) return null;
+    return { w: w, h: h, unit: s.unit === "cm" ? "cm" : "in" };
+  }
+  function devicePpi(){ var d = 0; try{ d = Number(localStorage.getItem(SCREEN_KEY)); }catch(e){} return d > 0 && isFinite(d) ? d : 0; }
+  function screenPpi(){ return devicePpi()/(window.devicePixelRatio || 1); }   // CSS pixels per inch, now
+  // the zoom that shows the painting at its real size in a frame (by its
+  // width: the reference has the canvas's shape, or near enough), 0 if unknown
+  function actualZoom(frame){
+    var s = state.paintSize, ppi = screenPpi();
+    if(!s || !ppi || !state.ref || !frame.clientWidth) return 0;
+    var inches = s.unit === "cm" ? s.w/2.54 : s.w;
+    return inches*ppi/(imageRect(frame).w*frame.clientWidth);
+  }
+  function atActual(m){
+    var a = ACTUAL[m]; if(!a) return false;
+    var za = actualZoom(a[1]);
+    return za > 0 && Math.abs(a[0].z/za - 1) < 0.005;
+  }
+  function renderActual(m, fit){
+    var a = ACTUAL[m];
+    if(!a){ actualBtn.hidden = true; return; }
+    if(fit && actualBtn.parentElement !== fit) fit.appendChild(actualBtn);
+    actualBtn.hidden = false;
+    actualBtn.classList.toggle("no-swap", m === "blocks");
+    var on = atActual(m);
+    actualBtn.classList.toggle("on", on);
+    actualBtn.title = on ? "Fit the picture" : "Actual size";
+    actualBtn.setAttribute("aria-label", actualBtn.title);
+  }
+  // to actual size, keeping the spot in the middle of the picture where it
+  // is; at actual size already, back to the whole picture
+  function toggleActual(){
+    var m = state.mode, a = ACTUAL[m];
+    if(!a) return;
+    if(!state.paintSize || !devicePpi()){ actualAfter = true; if(!state.paintSize) openSize(); else openScreen(); return; }
+    if(atActual(m)){ a[0].reset(); afterActual(m); }
+    else zoomActual();
+  }
+  function afterActual(m){ if(m === "blocks") shapesZoomed(); else { ACTUAL[m][0].apply(); render(); } }
+  function zoomActual(){
+    var m = state.mode, a = ACTUAL[m];
+    if(!a) return render();
+    var zm = a[0], za = actualZoom(a[1]);
+    if(!za) return render();
+    var cu = (0.5 - zm.pu)/zm.z, cv = (0.5 - zm.pv)/zm.z;
+    zm.minZ = Math.min(1, za);
+    zm.z = za; zm.pu = 0.5 - cu*za; zm.pv = 0.5 - cv*za;
+    zm.clampPan();
+    afterActual(m);
+  }
+  actualBtn.addEventListener("click", toggleActual);
+
+  // the painting's size
+  function fmtNum(x){ return String(Math.round(x*100)/100); }
+  function openSize(){
+    var s = state.paintSize;
+    sizeUnitNow = s ? s.unit : (/^en-US/.test(navigator.language || "en-US") ? "in" : "cm");
+    sizeW.value = s ? fmtNum(s.w) : ""; sizeH.value = s ? fmtNum(s.h) : "";
+    renderSize();
+    sizeModal.classList.add("show");
+    if(!s) setTimeout(function(){ sizeW.focus(); }, 50);
+  }
+  function closeSize(){ sizeModal.classList.remove("show"); actualAfter = false; }
+  // what's typed: the height can be left for the reference's shape to give
+  function typedSize(){
+    var w = Number(sizeW.value), h = Number(sizeH.value);
+    if(!(w > 0)) return null;
+    if(!(h > 0)){ if(!state.ref) return null; h = w*state.ref.h/state.ref.w; }
+    return { w: w, h: h, unit: sizeUnitNow };
+  }
+  function renderSize(){
+    Array.prototype.forEach.call(sizeUnit.children, function(b){ b.classList.toggle("on", b.dataset.unit === sizeUnitNow); });
+    var w = Number(sizeW.value);
+    sizeH.placeholder = (w > 0 && state.ref) ? fmtNum(w*state.ref.h/state.ref.w) : "";
+    var t = typedSize(), note = "";
+    if(t && state.ref){
+      var r = (t.w/t.h)/(state.ref.w/state.ref.h);
+      if(Math.abs(r - 1) > 0.02) note = "The reference is " + (r < 1 ? "wider" : "narrower") + " than " + fmtNum(t.w) + " × " + fmtNum(t.h) + " " + t.unit +
+        (Math.abs(t.h/t.w/(state.ref.w/state.ref.h) - 1) < 0.02 ? ". Is it " + fmtNum(t.h) + " × " + fmtNum(t.w) + "? Width first." : ". Actual size goes by the width.");
+    }
+    sizeNote.textContent = note; sizeNote.hidden = !note;
+    sizeOk.disabled = !t;
+    sizeScreen.textContent = devicePpi() ? "Measure this screen again…" : "Measure this screen…";
+  }
+  sizeW.addEventListener("input", renderSize);
+  sizeH.addEventListener("input", renderSize);
+  sizeUnit.addEventListener("click", function(e){
+    var b = e.target.closest("button"); if(!b || b.dataset.unit === sizeUnitNow) return;
+    var k = b.dataset.unit === "cm" ? 2.54 : 1/2.54;   // the numbers typed are converted, not reread
+    [sizeW, sizeH].forEach(function(el){ var v = Number(el.value); if(v > 0) el.value = fmtNum(v*k); });
+    sizeUnitNow = b.dataset.unit;
+    renderSize();
+  });
+  [sizeW, sizeH].forEach(function(el){ el.addEventListener("keydown", function(e){ if(e.key === "Enter" && !sizeOk.disabled) sizeOk.click(); }); });
+  function saveSize(){
+    var t = typedSize(); if(!t) return false;
+    state.paintSize = t; persistMeta();
+    return true;
+  }
+  sizeOk.addEventListener("click", function(){
+    if(!saveSize()) return;
+    var go = actualAfter;
+    sizeModal.classList.remove("show");
+    if(go && !devicePpi()){ openScreen(); return; }   // then the screen, then actual size
+    actualAfter = false;
+    if(go) zoomActual(); else render();
+  });
+  sizeCancel.addEventListener("click", closeSize);
+  sizeModal.addEventListener("click", function(e){ if(e.target === sizeModal) closeSize(); });
+  sizeScreen.addEventListener("click", function(){ openScreen(); });
+  menuActual.addEventListener("click", function(){ closeMenu(); openSize(); });
+
+  // this screen: an outline the size of a credit card at the pixels per
+  // inch on the slider, made to match a real card held against the glass
+  function guessPpi(){
+    var ua = navigator.userAgent || "";
+    if(/iPhone/.test(ua)) return 460/3;                                     // the Pro iPhones
+    if(/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 132;
+    return 96;
+  }
+  function openScreen(){
+    screenSlider.value = fmtNum(screenPpi() || guessPpi());
+    screenModal.classList.add("show");
+    drawCard();
+  }
+  function closeScreen(){
+    screenModal.classList.remove("show");
+    if(actualAfter && !sizeModal.classList.contains("show")) actualAfter = false;
+  }
+  function drawCard(){
+    var ppi = Number(screenSlider.value), w = CARD_W*ppi, h = CARD_H*ppi;
+    // upright when the card won't fit across the screen
+    if(w + 44 > window.innerWidth){ var t = w; w = h; h = t; }
+    cardOutline.style.width = w + "px"; cardOutline.style.height = h + "px";
+    cardOutline.style.borderRadius = (3.18/25.4*ppi) + "px";
+  }
+  screenSlider.addEventListener("input", drawCard);
+  function nudge(d){ screenSlider.value = fmtNum(clamp(Number(screenSlider.value) + d, Number(screenSlider.min), Number(screenSlider.max))); drawCard(); }
+  screenLess.addEventListener("click", function(){ nudge(-0.5); });
+  screenMore.addEventListener("click", function(){ nudge(0.5); });
+  window.addEventListener("resize", function(){ if(screenModal.classList.contains("show")) drawCard(); });
+  screenOk.addEventListener("click", function(){
+    try{ localStorage.setItem(SCREEN_KEY, String(Number(screenSlider.value)*(window.devicePixelRatio || 1))); }catch(e){ toast("This screen's size couldn't be saved."); }
+    var go = actualAfter && !sizeModal.classList.contains("show");
+    screenModal.classList.remove("show");
+    if(sizeModal.classList.contains("show")){ renderSize(); return; }
+    actualAfter = false;
+    if(go) zoomActual(); else render();
+  });
+  screenCancel.addEventListener("click", closeScreen);
+  screenModal.addEventListener("click", function(e){ if(e.target === screenModal) closeScreen(); });
+
   cmpSeg.addEventListener("click", function(e){
     var b = e.target.closest("button[data-view]");
     if(b) setMode(b.dataset.view);
@@ -2358,6 +2532,7 @@
   // once and scaled, not redrawn for every finger movement.
   function shapesZoomed(){
     shapesZoom.apply();
+    renderActual(state.mode);
     if(!shapesMarker.hidden && state.shapesPoint) positionMarker(shapesMarker, shapesFrame, shapesView, state.shapesPoint);
     renderHint();
   }
@@ -2745,8 +2920,9 @@
     var mine = durs[progIndex], set = progDur[it.id] !== undefined;
     var since = "This stage: <button class=\"prog-time\" id=\"progTimeBtn\" title=\"Change the painting time for this stage\">"
       + (mine || set ? minsText(mine) : "no time") + (set ? " (set)" : "") + "</button>"
-      + " · " + (sofar ? "about " + minsText(sofar) : "0 min") + " of painting so far";
-    progInfo.innerHTML = "<b>Stage " + (progIndex + 1) + " of " + n + "</b> · " + w.when + "<br><span>" + since + "</span>";
+      + " · Total: " + (sofar ? minsText(sofar) : "0 min");
+    // always two lines: each stays on one, cut short with … if the screen is too narrow
+    progInfo.innerHTML = "<span class=\"prog-line\"><b>Stage " + (progIndex + 1) + " of " + n + "</b> · " + w.when + "</span><span class=\"prog-line prog-dim\">" + since + "</span>";
     progEvenSwitch.classList.toggle("on", progEven);
     progEvenSwitch.disabled = n < 2;
     progRefSwitch.classList.toggle("on", progRef);
@@ -3252,6 +3428,8 @@
     if(nameModal.classList.contains("show")) closeName();
     if(archiveModal.classList.contains("show")){ closeArchive(); return; }
     if(stageTimeModal.classList.contains("show")) closeStageTime();
+    if(screenModal.classList.contains("show")){ closeScreen(); return; }
+    if(sizeModal.classList.contains("show")){ closeSize(); return; }
     if(!SU.closeIfOpen() && projModal.classList.contains("show")) closeProjects();
     if(menuModal.classList.contains("show")) closeMenu();
   });
@@ -3362,6 +3540,7 @@
     if(stageView){ dropImage(stageView.im); stageView = null; }
     state.reading = null; state.peeking = false; state.mode = "align";
     resetPinView(); compareZoom.reset(); sideZoom.reset();
+    state.paintSize = null;
   }
   // opens a project: what can be done at once is done at once (so a file
   // picker can still open from the same tap), the stored data follows
@@ -3477,6 +3656,7 @@
       progRef = !!meta.progRef;
       progHeader = !!meta.progHeader;
       state.useExample = !!meta.useExample;
+      state.paintSize = validSize(meta.paintSize);
       progStarts = Array.isArray(meta.progStarts) ? meta.progStarts.filter(function(t){ return typeof t === "number" && isFinite(t); }) : [];
       progDur = {};
       if(meta.progDur && typeof meta.progDur === "object") Object.keys(meta.progDur).forEach(function(id){
@@ -3814,7 +3994,7 @@
 
   // ---- the ⋯ menu ----
   function closeMenu(){ menuModal.classList.remove("show"); }
-  menuBtn.addEventListener("click", function(){ menuModal.classList.add("show"); });
+  menuBtn.addEventListener("click", function(){ menuActual.disabled = !state.ref; menuModal.classList.add("show"); });
   menuDone.addEventListener("click", closeMenu);
   menuModal.addEventListener("click", function(e){ if(e.target === menuModal) closeMenu(); });
   menuProjects.addEventListener("click", openProjects);
