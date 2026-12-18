@@ -40,6 +40,7 @@ window.Sync = (function(){
 
   var SINGLE = ["ref", "photo", "aligned", "thumb", "meta", "align", "example"];
   var RECORD = { meta: 1, align: 1 };     // kept in project.json, not as files
+  var MAIN = { ref: 1, example: 1 };      // counted as images while syncing (with the stages)
   var DATA = "App data/";
   // the pictures' names in the project's folder (the extension is added from what each one is)
   var NAMES = { ref: "Reference", example: "Example painting", photo: "Painting photo", aligned: DATA + "Aligned painting", thumb: DATA + "Thumbnail" };
@@ -84,7 +85,7 @@ window.Sync = (function(){
         saveVers(id);
       });
     }
-    schedule(4000);
+    schedule(k && k.indexOf("prog-") === 0 ? 1000 : 4000);   // a new stage goes up at once
   }
   function palettesChanged(){
     gver.palT = nextT({ t: gver.palT });
@@ -136,11 +137,13 @@ window.Sync = (function(){
   }
   // A picture into the project's folder, at k (overwriting), or, fresh: a
   // new file there, under a new name if k is taken. Resolves to {k, r}.
-  function putFile(key, base, blob, k, fresh){
+  // main: counted in "Syncing… n images" (the reference, example and stages;
+  // not the painting photo, which comes with a stage, nor thumbnails)
+  function putFile(key, base, blob, k, fresh, main){
     if(sent[key]) return Promise.resolve(sent[key]);
-    count(1);
+    if(main) count(1);
     return Dropbox.put(base + k, blob, fresh ? { rename: true } : null).then(function(m){
-      done(1);
+      if(main) done(1);
       var dir = k.lastIndexOf("/") >= 0 ? k.slice(0, k.lastIndexOf("/") + 1) : "";
       return (sent[key] = { k: dir + m.name, r: m.rev });
     });
@@ -170,13 +173,16 @@ window.Sync = (function(){
   }
 
   // ---------------- one sync ----------------
+  var pending = false;                    // a sync is waiting to start
   function schedule(ms){
     if(!cfg) return;
     clearTimeout(timer);
+    pending = true;
     timer = setTimeout(run, ms);
   }
   function run(){
     clearTimeout(timer);
+    pending = false;
     if(!cfg) return Promise.resolve();
     if(running){ again = true; return running; }
     status({ state: "syncing", files: 0, done: 0, error: null });
@@ -358,7 +364,7 @@ window.Sync = (function(){
             return Store.get(P + k).then(function(b){
               if(!b) return;                           // nothing to upload after all: the cloud's entry stays
               return extOf(b).then(function(ext){
-                return putFile(id + "/" + k + "/" + lt, base, b, NAMES[k] + "." + ext);
+                return putFile(id + "/" + k + "/" + lt, base, b, NAMES[k] + "." + ext, false, MAIN[k]);
               }).then(function(f){
                 if(cv && cv.k && cv.k !== f.k) gc.push(cv.k);
                 doc.files[k] = { t: lt, k: f.k, r: f.r };
@@ -381,14 +387,14 @@ window.Sync = (function(){
               return Store.set(P + k, doc[k]);
             }
             return getFile(base, cv).then(function(b){
-              done(1);
+              if(MAIN[k]) done(1);
               if(!b || V[k] !== before[k]) return;
               V[k] = { t: ct };
               changed.reload = true; changed.keys[k] = true;
               return Store.set(P + k, b);
             });
           });
-          if(!cv.gone && !RECORD[k]) count(1);
+          if(!cv.gone && MAIN[k]) count(1);
         }
       });
 
@@ -418,8 +424,8 @@ window.Sync = (function(){
               if(!b){ out = out.filter(function(x){ return x !== item; }); return; }
               var key = id + "/" + sid + "/" + ver(l);
               // a new stage gets a file of its own, named when it was taken; a replaced one, the same file
-              var put = c && c.k ? putFile(key, base, b, c.k)
-                : extOf(b).then(function(ext){ return putFile(key, base, b, "Progress/" + stamp(l.t) + "." + ext, true); });
+              var put = c && c.k ? putFile(key, base, b, c.k, false, true)
+                : extOf(b).then(function(ext){ return putFile(key, base, b, "Progress/" + stamp(l.t) + "." + ext, true, true); });
               return put.then(function(f){
                 item.k = f.k; item.r = f.r;
                 if(!hasThumb) return;
@@ -433,13 +439,12 @@ window.Sync = (function(){
         }
         else if(c && (!l || ver(c) > ver(l))){
           out.push(c);
-          count(c.tk ? 2 : 1);
+          count(1);
           downs.push(function(){
             return getFile(base, c).then(function(b){
               done(1);
               if(!b) return;
               return (c.tk ? getFile(base, { k: c.tk, r: c.tr }) : Promise.resolve(null)).then(function(t){
-                if(c.tk) done(1);
                 return Promise.all([Store.set(P + "prog-" + sid, b), t ? Store.set(P + "progt-" + sid, t) : Store.remove(P + "progt-" + sid)]);
               }).then(function(){ var g = { id: sid, t: c.t, key: c.key || null }; if(c.m) g.m = c.m; got.push(g); });
             });
@@ -539,7 +544,10 @@ window.Sync = (function(){
       if(r && r.ok) return turnOn();
     }).then(function(){
       status({ state: cfg ? (st.state === "syncing" ? "syncing" : "idle") : "off" });
-      document.addEventListener("visibilitychange", function(){ if(!document.hidden && Date.now() - st.last > 20000) schedule(800); });
+      document.addEventListener("visibilitychange", function(){
+        if(document.hidden){ if(pending) run(); return; }   // leaving the app: what's waiting goes now
+        if(Date.now() - st.last > 20000) schedule(800);
+      });
       window.addEventListener("online", function(){ schedule(800); });
       // while the app is open, now and then: picks up what another device did
       setInterval(function(){ if(cfg && !document.hidden && !running && Date.now() - st.last > 85000) run(); }, 30000);
